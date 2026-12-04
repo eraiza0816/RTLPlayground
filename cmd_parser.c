@@ -1415,12 +1415,18 @@ void parse_sfp(void)
 	}
 
 	int8_t sds = port_to_sds(port);
-	if (sds < 0 || machine.sds_settings[sds].usage != SDS_SFP) {
+	if (sds >= 0 && machine.sds_settings[sds].usage == SDS_SFP) {
+		slot = (uint8_t)sds;
+	} else if (port >= 1 && port <= 2
+		   && machine.sds_settings[port - 1].usage == SDS_SFP) {
+		/* The fork's CLI numbered SFP slots 1..2, and rtlpctl still
+		 * validates that spelling.  Accept it when the number is not an
+		 * SFP port on this board. */
+		slot = port - 1;
+	} else {
 		cmd_error("This is not SFP port\n");
 		return;
 	}
-
-	slot = (uint8_t)sds;
 	if (cmd_compare(2, "10g")) {
 		print_string(" 10G\n");
 		sfp_speed[slot] = SFP_SPEED_10G;

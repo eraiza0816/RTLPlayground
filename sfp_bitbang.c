@@ -177,7 +177,9 @@ uint8_t sfp_restore_backup(uint8_t slot) __reentrant
 	 * EEPROM holds afterwards, not by the per-byte write results. */
 	delay(10);
 	i = (uint8_t)(sfp_fix_checksum(slot) ? 1 : 0);
-	for (uint16_t i2 = 0; i2 < 256; i2++)
+	/* Only 0x00-0x7f is static EEPROM.  0x80-0xff are live diagnostics
+	 * (temperature, supply, optical power) that change between reads. */
+	for (uint16_t i2 = 0; i2 < 0x80; i2++)
 		if (sfp_rreg(slot, i2) != flash_buf[i2])
 			return 1;
 	return i;

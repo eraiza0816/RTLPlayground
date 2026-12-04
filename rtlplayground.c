@@ -1846,8 +1846,8 @@ void main(void)
 	port_l2_setup();
 	igmp_setup();
 	bandwidth_setup();
-	/* qos_setup()/acl_setup() write registers whose encoding is not
-	 * verified on this chip set; they are left out until it is. */
+	qos_setup();
+	acl_setup();
 	uip_init();
 	uip_arp_init();
 	httpd_init();

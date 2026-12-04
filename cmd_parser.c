@@ -2445,7 +2445,7 @@ void cmd_parser(void) __banked
 		/* "qos" and "acl" programming is disabled: the reference
 		 * register map does not decode on this chip and writing it
 		 * resets the switch.  /qos.json and /acl.json stay readable. */
-		} else if (cmd_compare(0, "ping")) {
+				} else if (cmd_compare(0, "ping")) {
 			if (cmd_words_len < 2) {
 				print_string("Usage: ping <ip>\n");
 			} else if (parse_ip(cmd_words_b[1])) {
@@ -2776,6 +2776,7 @@ config_done:
 // Execute multiple commands
 // If a command is too long or can't be tokenized, remaining commands are not executed
 // Returns the status via `err_status`-variable.
+
 void execute_commands(__xdata uint8_t *p) __banked {
 	__xdata uint8_t failed = ERR_OK;
 	err_status = ERR_OK;

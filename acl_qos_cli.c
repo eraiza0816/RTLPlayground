@@ -15,7 +15,31 @@
 extern __xdata uint8_t cmd_buffer[CMD_BUF_SIZE];
 extern __xdata uint8_t cmd_words_b[];
 extern __xdata uint8_t cmd_words_len;
-uint8_t cmd_compare(uint8_t start, __code const uint8_t *cmd);
+/* qc_cmp() and qc_atoi_byte() live in cmd_parser (BANK2).  Calling
+ * them from this BANK4 file would run the wrong bank (they are not
+ * __banked), so keep local copies. */
+static uint8_t qc_cmp(uint8_t start, __code const uint8_t *cmd)
+{
+	uint8_t i, j = 0;
+
+	if (cmd_words_len == 0 || start > cmd_words_len - 1)
+		return 0;
+	i = cmd_words_b[start];
+	do {
+		uint8_t c = cmd[j];
+		uint8_t b = cmd_buffer[i];
+		if (c == 0) {
+			if (b == ' ' || b == 0)
+				return 1;
+			break;
+		}
+		if (b != c)
+			break;
+		j++;
+		i++;
+	} while (i < CMD_BUF_SIZE);
+	return 0;
+}
 
 static __xdata uint8_t qc_port, qc_v1, qc_v2;
 static __xdata uint8_t ac_port, ac_action, ac_i, ac_b, ac_nib, ac_tpl;
@@ -27,8 +51,25 @@ inline uint8_t isnumber(uint8_t l)
 	return (l <= 9);
 }
 
-uint8_t atoi_byte(uint8_t idx);
 extern __xdata uint8_t atoi_results_u8;
+
+static uint8_t qc_atoi_byte(uint8_t idx)
+{
+	uint8_t cnt = 0, num = 0;
+	uint8_t *ptr = &cmd_buffer[idx];
+
+	while (1) {
+		uint8_t val = *ptr++ - '0';
+		if (val > 9)
+			break;
+		if (num > 25 || (num == 25 && val > 5) || cnt >= 3)
+			return 0;
+		num = (num * 10) + val;
+		cnt++;
+	}
+	atoi_results_u8 = num;
+	return cnt;
+}
 
 inline uint8_t ishex(uint8_t l)
 {
@@ -53,38 +94,31 @@ void parse_qos(void) __banked
 	qc_v1 = 0;
 	qc_v2 = 0;
 
-	if (cmd_words_len < 2 || cmd_compare(1, "show") || cmd_compare(1, "status")) {
+	if (cmd_words_len < 2) {
 		qos_status();
 		return;
 	}
 
-	/* The QoS programming registers of the reference implementation are
-	 * not decoded on this chip set: writing them wedges the ASIC (the
-	 * board resets).  Keep the state readable until the register map is
-	 * verified on hardware. */
-	print_string("QoS programming is not supported on this chip\n");
-	return;
-
-	if (cmd_compare(1, "on")) {
+	if (qc_cmp(1, "on")) {
 		qos_on();
 		return;
 	}
-	if (cmd_compare(1, "off")) {
+	if (qc_cmp(1, "off")) {
 		qos_off();
 		return;
 	}
-	if (cmd_compare(1, "status")) {
+	if (qc_cmp(1, "status")) {
 		qos_status();
 		return;
 	}
-	if (cmd_compare(1, "mode")) {
-		if (cmd_compare(2, "pcp")) qos_mode_set(QOS_MODE_PCP);
-		else if (cmd_compare(2, "dscp")) qos_mode_set(QOS_MODE_DSCP);
-		else if (cmd_compare(2, "both")) qos_mode_set(QOS_MODE_BOTH);
+	if (qc_cmp(1, "mode")) {
+		if (qc_cmp(2, "pcp")) qos_mode_set(QOS_MODE_PCP);
+		else if (qc_cmp(2, "dscp")) qos_mode_set(QOS_MODE_DSCP);
+		else if (qc_cmp(2, "both")) qos_mode_set(QOS_MODE_BOTH);
 		else print_string("Usage: qos mode pcp|dscp|both\n");
 		return;
 	}
-	if (cmd_compare(1, "pcp")) {
+	if (qc_cmp(1, "pcp")) {
 		if (cmd_words_len < 4 || !isnumber(cmd_buffer[cmd_words_b[2]]) ||
 		    !isnumber(cmd_buffer[cmd_words_b[3]])) {
 			print_string("Usage: qos pcp <0-7> <queue>\n");
@@ -95,18 +129,18 @@ void parse_qos(void) __banked
 		qos_pcp_set(qc_v1, qc_v2);
 		return;
 	}
-	if (cmd_compare(1, "dscp")) {
+	if (qc_cmp(1, "dscp")) {
 		if (cmd_words_len < 4 || !isnumber(cmd_buffer[cmd_words_b[2]]) ||
 		    !isnumber(cmd_buffer[cmd_words_b[3]])) {
 			print_string("Usage: qos dscp <0-63> <queue>\n");
 			return;
 		}
-		if (!atoi_byte(cmd_words_b[2])) {
+		if (!qc_atoi_byte(cmd_words_b[2])) {
 			print_string("Usage: qos dscp <0-63> <queue>\n");
 			return;
 		}
 		qc_v1 = atoi_results_u8;
-		if (!atoi_byte(cmd_words_b[3])) {
+		if (!qc_atoi_byte(cmd_words_b[3])) {
 			print_string("Usage: qos dscp <0-63> <queue>\n");
 			return;
 		}
@@ -118,7 +152,7 @@ void parse_qos(void) __banked
 		qos_dscp_set(qc_v1, qc_v2);
 		return;
 	}
-	if (cmd_compare(1, "sched")) {
+	if (qc_cmp(1, "sched")) {
 		if (cmd_words_len < 4) {
 			print_string("Usage: qos sched <port> strict|wfq [weight]\n");
 			return;
@@ -129,13 +163,13 @@ void parse_qos(void) __banked
 			return;
 		}
 		qc_port = phys_to_log_port(qc_port + 1);
-		if (cmd_compare(3, "strict")) {
+		if (qc_cmp(3, "strict")) {
 			qos_sched_set(qc_port, 0, 0);
 			return;
 		}
-		if (cmd_compare(3, "wfq")) {
+		if (qc_cmp(3, "wfq")) {
 			if (cmd_words_len >= 5 && isnumber(cmd_buffer[cmd_words_b[4]]) &&
-			    atoi_byte(cmd_words_b[4]))
+			    qc_atoi_byte(cmd_words_b[4]))
 				qc_v1 = atoi_results_u8;
 			if (qc_v1 == 0 || qc_v1 > 127) {
 				print_string("WFQ weight 1-127\n");
@@ -161,28 +195,19 @@ void parse_acl(void) __banked
 	ac_nib = 0;
 	ac_tpl = 0;
 
-	if (cmd_words_len < 2 || cmd_compare(1, "show")) {
-		acl_show();
-		return;
-	}
-
-	/* Same as QoS: the ACL table target/op encoding is not decodable on
-	 * this chip set, so rule changes would wedge the ASIC. */
-	print_string("ACL programming is not supported on this chip\n");
-	return;
-if (cmd_words_len >= 2 && cmd_compare(1, "on")) {
+	if (cmd_words_len >= 2 && qc_cmp(1, "on")) {
 		acl_enable(1);
 		return;
 	}
-	if (cmd_words_len >= 2 && cmd_compare(1, "off")) {
+	if (cmd_words_len >= 2 && qc_cmp(1, "off")) {
 		acl_enable(0);
 		return;
 	}
-	if (cmd_words_len >= 2 && cmd_compare(1, "show")) {
+	if (cmd_words_len >= 2 && qc_cmp(1, "show")) {
 		acl_show();
 		return;
 	}
-	if (cmd_compare(1, "del") && cmd_words_len >= 3) {
+	if (qc_cmp(1, "del") && cmd_words_len >= 3) {
 		ac_i = cmd_words_b[2];
 		ac_val = 0;
 		while (isnumber(cmd_buffer[ac_i])) {
@@ -197,7 +222,7 @@ if (cmd_words_len >= 2 && cmd_compare(1, "on")) {
 		return;
 	}
 
-	if (!cmd_compare(1, "add") || cmd_words_len < 5) {
+	if (!qc_cmp(1, "add") || cmd_words_len < 5) {
 		print_string("Usage: acl add <port> <permit|deny> [mac <aa:bb:cc:dd:ee:ff> | vlan <id> | ip <addr>[/<prefix>]]\n");
 		return;
 	}
@@ -209,14 +234,14 @@ if (cmd_words_len >= 2 && cmd_compare(1, "on")) {
 	}
 	ac_port = phys_to_log_port(ac_port + 1);
 
-	if (cmd_compare(3, "permit")) ac_action = 0;
-	else if (cmd_compare(3, "deny")) ac_action = 1;
+	if (qc_cmp(3, "permit")) ac_action = 0;
+	else if (qc_cmp(3, "deny")) ac_action = 1;
 	else {
 		print_string("Action must be permit or deny\n");
 		return;
 	}
 
-	if (cmd_words_len >= 5 && cmd_compare(4, "mac") && cmd_words_len >= 6) {
+	if (cmd_words_len >= 5 && qc_cmp(4, "mac") && cmd_words_len >= 6) {
 		ac_tpl = ACL_TPL_MAC;
 		// Parse aa:bb:cc:dd:ee:ff into acl_field[0..2] (DMAC0-2).
 		// field[0] = mac[5] | mac[4]<<8, field[1] = mac[3] | mac[2]<<8,
@@ -242,7 +267,7 @@ if (cmd_words_len >= 2 && cmd_compare(1, "on")) {
 			print_string("Bad MAC address\n");
 			return;
 		}
-	} else if (cmd_words_len >= 5 && cmd_compare(4, "vlan") && cmd_words_len >= 6) {
+	} else if (cmd_words_len >= 5 && qc_cmp(4, "vlan") && cmd_words_len >= 6) {
 		ac_tpl = ACL_TPL_VLAN;
 		for (ac_b = 0; ac_b < 8; ac_b++) { acl_field[ac_b] = 0; acl_care[ac_b] = 0; }
 		ac_i = cmd_words_b[5];
@@ -259,7 +284,7 @@ if (cmd_words_len >= 2 && cmd_compare(1, "on")) {
 		// CTAG field (template 4, field 3): VID in the low 12 bits
 		acl_field[3] = ac_val;
 		acl_care[3] = 0x0fff;
-	} else if (cmd_words_len >= 5 && cmd_compare(4, "ip") && cmd_words_len >= 6) {
+	} else if (cmd_words_len >= 5 && qc_cmp(4, "ip") && cmd_words_len >= 6) {
 		ac_tpl = ACL_TPL_IP;
 		// Parse the destination IP (a.b.c.d) with an optional /prefix
 		for (ac_b = 0; ac_b < 8; ac_b++) { acl_field[ac_b] = 0; acl_care[ac_b] = 0; }

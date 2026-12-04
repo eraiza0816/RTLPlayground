@@ -118,8 +118,7 @@ void sfp_dump_eeprom(uint8_t slot) __reentrant
 		print_string(": ");
 		for (j = 0; j < 16; j++) {
 			v = sfp_rreg(slot, (uint8_t)(i + j));
-			if (v < 0x10) write_char('0');
-			print_byte(v);
+			print_byte(v);	/* print_byte already emits two digits */
 			if (j == 7) write_char(' ');
 			if (j < 15) write_char(' ');
 		}

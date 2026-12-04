@@ -1027,6 +1027,100 @@ void send_ports(void)
 }
 
 
+/* GET /status.json: per-port state for rtlpctl ("show interfaces").
+ * Field names and the numeric link code follow what rtlpctl parses:
+ * 0 = down, 1 = 10M, 2 = 100M, 3 = 1G, 5 = 10G, 6 = 2.5G, 7 = 5G. */
+void send_status(void)
+{
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	dbg_string("sending status\n");
+	char_to_html('[');
+
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
+		str_code_to_html("{" JSONQUOTE("portNum") ":");
+		itoa_html(machine.log_to_phys_port[i]);
+		str_code_to_html("," JSONQUOTE("logPort") ":");
+		itoa_html(i);
+		str_code_to_html("," JSONQUOTE("name") ":\"");
+		for (uint8_t j = 0; j < PORT_NAME_SIZE && port_names[i][j]; j++)
+			json_char_to_html(port_names[i][j]);
+		char_to_html('"');
+
+		if (port_to_sds_usage(i) == SDS_SFP) {
+			uint8_t sfp = (uint8_t)port_to_sds(i);
+			str_code_to_html("," JSONQUOTE("isSFP") ":1," JSONQUOTE("enabled") ":");
+			char_to_html(gpio_pin_test(machine.sds_settings[sfp].sds_settings_t.sfp.pin_detect) ? '0' : '1');
+		} else {
+			str_code_to_html("," JSONQUOTE("isSFP") ":0," JSONQUOTE("enabled") ":");
+			phy_read(i, PHY_MMD31, 0xa610);
+			char_to_html(SFR_DATA_8 == 0x20 ? '1' : '0');
+		}
+
+		str_code_to_html("," JSONQUOTE("link") ":");
+		{
+			uint8_t b;
+			reg_read_m(RTL837X_REG_LINKS_STS);
+			if (!((sfr_data[(i / 8) + 1] >> (i % 8)) & 1)) {
+				b = 0;
+			} else {
+				if (i < 8)
+					reg_read_m(RTL837X_REG_LINKS);
+				else
+					reg_read_m(RTL837X_REG_LINKS_89);
+				b = sfr_data[3 - ((i & 7) >> 1)];
+				b = ((i & 1) ? b >> 4 : b & 0xf) + 1;
+			}
+			char_to_html('0' + b);
+		}
+
+		STAT_GET(STAT_COUNTER_TX_PKTS, i);
+		str_code_to_html("," JSONQUOTE("txG") ":\"0x");
+		counter_to_html();
+		STAT_GET(STAT_COUNTER_ERR_PKTS, i);
+		str_code_to_html("\"," JSONQUOTE("txB") ":\"0x");
+		reg_to_html(RTL837X_STAT_V_LOW);
+		STAT_GET(STAT_COUNTER_RX_PKTS, i);
+		str_code_to_html("\"," JSONQUOTE("rxG") ":\"0x");
+		counter_to_html();
+		STAT_GET(STAT_COUNTER_ERR_PKTS, i);
+		str_code_to_html("\"," JSONQUOTE("rxB") ":\"0x");
+		reg_to_html(RTL837X_STAT_V_HIGH);
+		char_to_html('"');
+		char_to_html('}');
+
+		if (slen > TCP_OUTBUF_SIZE - 200) {
+			dbg_string("send_status truncated");
+			break;
+		}
+		if (i < MACHINE_MAX_PORT)
+			char_to_html(',');
+	}
+	char_to_html(']');
+}
+
+
+/* GET /mtu.json: per-port MTU for rtlpctl ("show mtu"). */
+void send_mtu(void)
+{
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	dbg_string("sending mtu\n");
+	char_to_html('[');
+
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
+		str_code_to_html("{" JSONQUOTE("portNum") ":");
+		itoa_html(machine.log_to_phys_port[i]);
+		reg_read_m(RTL8373_REG_MAC_L2_PORT_MAX_LEN + ((uint16_t) i << 8));
+		str_code_to_html("," JSONQUOTE("mtu") ":\"");
+		itoa16_html(SFR_DATA_U16 & 0x3fff);
+		char_to_html('"');
+		char_to_html('}');
+		if (i < MACHINE_MAX_PORT)
+			char_to_html(',');
+	}
+	char_to_html(']');
+}
+
+
 void send_traffic(void)
 {
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);

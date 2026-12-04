@@ -1036,6 +1036,15 @@ newdata:
 				send_eee();
 			} else if (is_word(q, "/bandwidth.json")) {
 				send_bandwidth();
+			} else if (is_word(q, "/status.json")) {
+				send_status();
+			} else if (is_word(q, "/mtu.json")) {
+				send_mtu();
+			} else if (is_word(q, "/running-config")) {
+				/* No separate in-memory config yet: the CLI writes
+				 * changes back to flash, so the stored config is the
+				 * running one. */
+				send_config();
 			} else if (is_word(q, "/storm.json")) {
 				send_storm();
 			} else if (is_word(q, "/l2.json")) {

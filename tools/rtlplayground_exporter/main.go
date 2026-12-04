@@ -346,7 +346,7 @@ var (
 	)
 	lagMembersDesc = prometheus.NewDesc(
 		"rtl_lag_members",
-		"LAG group member ports as a bitmask string",
+		"LAG group member port count",
 		[]string{"lag_num"},
 		nil,
 	)
@@ -531,8 +531,14 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 	// SFP diagnostics from /sfp_diag.json
 	sfpDiag, err := fetchJSON[[]SfpDiagEntry](e, "/sfp_diag.json")
 	if err != nil {
-		/* Older firmwares have no /sfp_diag.json; that is not a scrape error. */
-		log.Printf("sfp diagnostics unavailable: %v", err)
+		if strings.Contains(err.Error(), "status 404") {
+			/* This firmware has no /sfp_diag.json: the request lands on the
+			 * HTML fallback.  That is "no data", not a failed scrape. */
+			log.Printf("sfp diagnostics unavailable: %v", err)
+		} else {
+			log.Printf("Error fetching sfp_diag: %v", err)
+			fail()
+		}
 	}
 	if err == nil {
 		for _, d := range *sfpDiag {
@@ -573,9 +579,6 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 				}
 			}
 		}
-	} else {
-		log.Printf("Error fetching sfp_diag: %v", err)
-		fail()
 	}
 
 	// MIB counters (parallel per port). The device expects the physical
@@ -660,14 +663,8 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 			return
 		}
 		for _, g := range *lags {
-			value := 0.0
-			for _, m := range g.Members {
-				ch <- prometheus.MustNewConstMetric(lagMembersDesc, prometheus.GaugeValue, 1,
-					strconv.Itoa(g.LagNum), strconv.Itoa(m))
-			}
-			_ = g.Hash
 			ch <- prometheus.MustNewConstMetric(lagMembersDesc, prometheus.GaugeValue,
-				value, strconv.Itoa(g.LagNum))
+				float64(len(g.Members)), strconv.Itoa(g.LagNum))
 		}
 	}()
 
@@ -827,6 +824,14 @@ func fetchVLANs(e *Exporter) (*[]VLANEntry, error) {
 		body, err = e.sessionGET("/vlanlist.json")
 	}
 	if err != nil {
+		/* The test server and older firmware use the bare path. */
+		if e.psk != nil {
+			body, err = e.encAPI("/vlanlist")
+		} else {
+			body, err = e.sessionGET("/vlanlist")
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	if !strings.Contains(string(body), "\"portNum\"") {
@@ -876,20 +881,10 @@ func fetchLAGs(e *Exporter) (*[]LAGGroup, error) {
 func fetchJSON[T any](e *Exporter, path string) (*T, error) {
 	var body []byte
 	var err error
-	/* The firmware serves one request at a time and closes the extra
-	 * connection; a short pause plus one retry keeps a scrape clean. */
-	for attempt := 0; ; attempt++ {
-		if attempt > 0 {
-			time.Sleep(150 * time.Millisecond)
-		}
-		if e.psk != nil {
-			body, err = e.encAPI(path)
-		} else {
-			body, err = e.sessionGET(path)
-		}
-		if err == nil || attempt >= 1 {
-			break
-		}
+	if e.psk != nil {
+		body, err = e.encAPI(path)
+	} else {
+		body, err = e.sessionGET(path)
 	}
 	if err != nil {
 		return nil, err
@@ -909,7 +904,37 @@ func fetchJSON[T any](e *Exporter, path string) (*T, error) {
 // encAPI fetches a JSON API response through the encrypted /enc endpoint
 // (POST "api <path>", body nonce[12] || ciphertext || tag[16]).  Requires
 // a pre-shared key; no session login is needed.
+/* The firmware serves one HTTP request at a time: a burst of requests can
+ * be answered with a closed connection or the HTML fallback page.  Retry
+ * once after a short pause, and only hand valid JSON to the parsers. */
+func (e *Exporter) sessionGET(path string) ([]byte, error) {
+	return retryJSON(func() ([]byte, error) { return e.sessionGETOnce(path) })
+}
+
 func (e *Exporter) encAPI(path string) ([]byte, error) {
+	return retryJSON(func() ([]byte, error) { return e.encAPIOnce(path) })
+}
+
+func retryJSON(get func() ([]byte, error)) ([]byte, error) {
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			time.Sleep(150 * time.Millisecond)
+		}
+		body, err := get()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if json.Valid(bytes.TrimSpace(body)) {
+			return body, nil
+		}
+		lastErr = fmt.Errorf("response is not JSON: %.40q", body)
+	}
+	return nil, lastErr
+}
+
+func (e *Exporter) encAPIOnce(path string) ([]byte, error) {
 	nonce := make([]byte, aeadNonceLen)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
@@ -949,7 +974,7 @@ func (e *Exporter) encAPI(path string) ([]byte, error) {
 
 // sessionGET fetches a JSON API response with the session cookie obtained
 // from the /login endpoint (plaintext; used when no PSK is configured).
-func (e *Exporter) sessionGET(path string) ([]byte, error) {
+func (e *Exporter) sessionGETOnce(path string) ([]byte, error) {
 	req, err := http.NewRequest("GET", e.target+path, nil)
 	if err != nil {
 		return nil, err
@@ -971,6 +996,9 @@ func (e *Exporter) sessionGET(path string) ([]byte, error) {
 			return nil, fmt.Errorf("GET %s (retry): %w", path, err)
 		}
 		defer resp.Body.Close()
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET %s: status %d", path, resp.StatusCode)
 	}
 	return io.ReadAll(resp.Body)
 }

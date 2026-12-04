@@ -530,15 +530,23 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 
 	// SFP diagnostics from /sfp_diag.json
 	sfpDiag, err := fetchJSON[[]SfpDiagEntry](e, "/sfp_diag.json")
-	if err != nil {
-		if strings.Contains(err.Error(), "status 404") {
-			/* This firmware has no /sfp_diag.json: the request lands on the
-			 * HTML fallback.  That is "no data", not a failed scrape. */
-			log.Printf("sfp diagnostics unavailable: %v", err)
-		} else {
-			log.Printf("Error fetching sfp_diag: %v", err)
-			fail()
+	if err != nil && strings.Contains(err.Error(), "status 404") {
+		/* This firmware has no /sfp_diag.json, but /status.json carries the
+		 * same diagnostics for each SFP port. */
+		log.Printf("sfp diagnostics from /status.json (%v)", err)
+		diag := make([]SfpDiagEntry, 0, len(*ports))
+		for _, p := range *ports {
+			diag = append(diag, SfpDiagEntry{
+				PortNum: p.PortNum, SfpOptions: p.SfpOptions, SfpTemp: p.SfpTemp,
+				SfpVcc: p.SfpVcc, SfpTxBias: p.SfpTxBias,
+				SfpTxPower: p.SfpTxPower, SfpRxPower: p.SfpRxPower,
+			})
 		}
+		sfpDiag, err = &diag, nil
+	}
+	if err != nil {
+		log.Printf("Error fetching sfp_diag: %v", err)
+		fail()
 	}
 	if err == nil {
 		for _, d := range *sfpDiag {

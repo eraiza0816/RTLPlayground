@@ -83,6 +83,12 @@ __xdata uint32_t now;
 static __xdata uint8_t login_failures;
 static __xdata uint32_t login_now;
 /* /enc replay guard: the last accepted nonce. */
+/* Only one HTTP request is served at a time: the response is assembled in
+ * the shared outbuf/slen, so a second concurrent connection interleaves
+ * with it (the browser opens several).  The extra connection is closed and
+ * the browser retries it once the first one is done. */
+static __xdata struct uip_conn * __xdata http_owner;
+
 static __xdata uint8_t enc_last_set;
 static __xdata uint8_t enc_last_nonce[AEAD_NONCE_LEN];
 
@@ -1070,6 +1076,12 @@ void httpd_appcall(void)
 	write_char(' ');
 #endif
 	if(uip_connected()) {
+		if (http_owner && http_owner != uip_conn) {
+			dbg_string("Busy, closing extra connection\n");
+			uip_close();
+			return;
+		}
+		http_owner = uip_conn;
 		dbg_string("Connected...\n");
 		s->tstate = TSTATE_NONE;
 		s->fw_reset_pending = 0; // explicitly initialize reused XDATA appstate
@@ -1077,22 +1089,30 @@ void httpd_appcall(void)
 			goto newdata;
 	} else if (uip_closed()) {
 		dbg_string("Connection closed\n");
+		if (http_owner == uip_conn)
+			http_owner = 0;
 		s->tstate = TSTATE_CLOSED;
 		if (s->fw_reset_pending && uip_acked())
 			reset_chip();
 	} else if (uip_aborted() || uip_timedout()) {
 		dbg_string("Connection aborted\n");
+		if (http_owner == uip_conn)
+			http_owner = 0;
 		uip_close();
 		s->tstate = TSTATE_CLOSED;
 	} else if (uip_poll()) {
 		uip_len = 0;
 		if (s->tstate == TSTATE_ACKED) {
 			dbg_string("Closing because everything has been transmitted\n");
+			if (http_owner == uip_conn)
+				http_owner = 0;
 			uip_close();
 			s->tstate = TSTATE_CLOSED;
 		} else if ((s->tstate == TSTATE_POSTBODY || s->tstate == TSTATE_HEADER)
 			   && timer_expired(&postbody_timer)) {
 			dbg_string("HTTP request never completed\n");
+			if (http_owner == uip_conn)
+				http_owner = 0;
 			uip_abort();
 			s->tstate = TSTATE_CLOSED;
 		}

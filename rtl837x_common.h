@@ -111,6 +111,12 @@ struct vlan_tag {
 
 // Constants for the circular command buffer, the size must be 2^n
 #define CMD_HISTORY_SIZE 0x800
+
+/* Config commands issued since boot, kept for "commit": the startup config
+ * plus these lines is what gets written back. */
+#define CFG_LOG_SIZE 1024
+extern __xdata char cfg_log[CFG_LOG_SIZE];
+extern __xdata uint16_t cfg_log_len;
 #define CMD_HISTORY_MASK (CMD_HISTORY_SIZE - 1)
 
 // #define BIT(bit) (((uint8_t)1) << bit)

@@ -76,6 +76,24 @@ __xdata uint8_t hexvalue[4] = { 0 };
 __xdata uint8_t cmd_buffer[CMD_BUF_SIZE];
 
 __xdata	char save_cmd;
+__xdata char cfg_log[CFG_LOG_SIZE];
+__xdata uint16_t cfg_log_len;
+
+/* First words of the commands that belong in the stored configuration. */
+static uint8_t cmd_is_config(void)
+{
+	static __code char * __code names[] = {
+		"ip", "gw", "netmask", "hostname", "passwd", "preshared_key", "psk",
+		"telnet", "syslog", "dns", "ntp", "session", "vlan", "pvid", "mtu",
+		"port", "lag", "laghash", "mirror", "isolate", "ingress", "eee",
+		"storm", "stp", "igmp", "lldp", "acl", "qos", "led", "bw"
+	};
+	uint8_t i;
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+		if (!strcmp(cmd_buffer, (__code const uint8_t *)names[i]))
+			return 1;
+	return 0;
+}
 
 __xdata uint8_t ip[4];
 __xdata uint8_t mac_parse_result[6];
@@ -2392,6 +2410,10 @@ void cmd_parser(void) __banked
 			} else {
 				cmd_error("Usage: telnet [on|off]\n");
 			}
+		} else if (cmd_compare(0, "commit")) {
+			parse_commit();
+		} else if (cmd_compare(0, "show")) {
+			parse_show();
 		} else if (cmd_compare(0, "preshared_key") || cmd_compare(0, "psk")) {
 			parse_preshared_key();
 		} else if (cmd_compare(0, "syslog")) {
@@ -2600,6 +2622,16 @@ void cmd_parser(void) __banked
 			do {
 				i++;
 			} while(cmd_buffer[i] != NUL);
+
+			/* Remember the command for "commit": the startup config
+			 * plus these lines is the new configuration.  Only commands
+			 * that configure something are kept. */
+			if (cmd_is_config() && cfg_log_len + i + 1 <= CFG_LOG_SIZE) {
+				uint8_t k;
+				for (k = 0; k < i; k++)
+					cfg_log[cfg_log_len++] = cmd_buffer[k];
+				cfg_log[cfg_log_len++] = '\n';
+			}
 
 			// Copy last cmd-buffer to history.
 			cmd_history_ptr = (cmd_history_ptr + i) & CMD_HISTORY_MASK;

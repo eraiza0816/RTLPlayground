@@ -434,13 +434,22 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
         </div>
       </div>
 
-      <div class="card" id="sfp-fields-card">
-        <div class="grid2" id="sfp-fields"></div>
+      <div class="card">
+        <div class="scrollx"><table class="t" id="sfp-table">
+          <thead><tr>
+            <th data-i18n="sfp_c_field">Field</th>
+            <th data-i18n="sfp_c_value">Value</th>
+            <th data-i18n="sfp_c_off">Offset</th>
+            <th data-i18n="sfp_c_hex">Hex</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="small mut" id="sfp-note" style="margin-top:8px"></p>
       </div>
 
       <div class="card">
         <details>
-          <summary data-i18n="sfp_raw">Raw bytes (0x00-0x7F, read-only)</summary>
+          <summary data-i18n="sfp_raw">Raw bytes (0x00-0x7F, live)</summary>
           <div class="scrollx" style="margin-top:10px"><table class="t" id="sfp-hex"><tbody></tbody></table></div>
         </details>
         <div class="row" style="margin-top:12px">
@@ -451,7 +460,7 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
           <button class="ctl" id="sfp-restore" data-i18n="sfp_restore">Restore backup</button>
           <span class="small mut" id="sfp-msg"></span>
         </div>
-        <p class="small mut" style="margin-top:8px" data-i18n="sfp_note">Text fields are space padded to their fixed length. Writing recomputes both checksums. A backup is kept in flash and survives firmware updates.</p>
+        <p class="small mut" style="margin-top:8px" data-i18n="sfp_note">Text fields are space padded to their fixed length. Editing a value updates the hex and vice versa. Writing recomputes both checksums. A backup is kept in flash and survives firmware updates.</p>
       </div>
     </section>
 

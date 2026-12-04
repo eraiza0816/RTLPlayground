@@ -50,6 +50,12 @@ var LANG = {
         c_sfp: "SFP",
         nav_sfp: "SFP",
         sfp_title: "SFP EEPROM",
+        sfp_c_field: "Field",
+        sfp_c_value: "Value",
+        sfp_c_off: "Offset",
+        sfp_c_hex: "Hex",
+        sfp_slot_note: "Module in port {p}. Text fields are space padded; hex is editable byte for byte.",
+        sfp_renderfail: "cannot display the module:",
         sfp_f_ident: "Identifier",
         sfp_f_codes: "Transceiver codes (0x03-0x0A)",
         sfp_fc2eth: "Convert FC to Ethernet",
@@ -491,6 +497,12 @@ var LANG = {
         c_sfp: "SFP",
         nav_sfp: "SFP",
         sfp_title: "SFP EEPROM",
+        sfp_c_field: "項目",
+        sfp_c_value: "値",
+        sfp_c_off: "位置",
+        sfp_c_hex: "HEX",
+        sfp_slot_note: "ポート {p} のモジュール。テキスト項目はスペース詰め、HEXはバイト単位で編集できます。",
+        sfp_renderfail: "モジュールを表示できません:",
         sfp_f_ident: "識別子",
         sfp_f_codes: "トランシーバコード (0x03-0x0A)",
         sfp_fc2eth: "FC→Ethernet に変換",
@@ -5673,100 +5685,52 @@ tabHooks.fw = {
 
 
 /* ---- SFP EEPROM editor -------------------------------------------------
- * The module's static EEPROM (0x00-0x7f) is presented as the SFP MSA
- * fields a user actually cares about.  Edits are diffed against what was
- * read and written back one byte at a time through /cmd, which keeps a
- * single write path in the firmware ("sfp <slot> set ..." + "ccfix").
+ * The module's static EEPROM (0x00-0x7f) is shown as the SFP MSA fields:
+ * label | value | offset | hex.  Editing a value rewrites its bytes and
+ * editing the hex rewrites the value; both feed the same byte array, which
+ * is what "Write changes" sends (one byte at a time through /cmd).
  */
 var SFP_SLOT = 0,
     SFP_ORIG = "",
-    SFP_SLOTS = [];
+    SFP_SLOTS = [],
+    SFP_BYTES = null;
 
 var SFP_FIELDS = [{
-        o: 0x00,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_ident"
+        o: 0x00, n: 1, t: "hex", L: "sfp_f_ident"
     }, {
-        o: 0x01,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_extid"
+        o: 0x01, n: 1, t: "hex", L: "sfp_f_extid"
     }, {
-        o: 0x02,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_conn"
+        o: 0x02, n: 1, t: "hex", L: "sfp_f_conn"
     }, {
-        o: 0x03,
-        n: 8,
-        t: "hex",
-        L: "sfp_f_codes"
+        o: 0x03, n: 8, t: "hex", L: "sfp_f_codes"
     }, {
-        o: 0x0B,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_enc"
+        o: 0x0B, n: 1, t: "hex", L: "sfp_f_enc"
     }, {
-        o: 0x0C,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_br"
+        o: 0x0C, n: 1, t: "hex", L: "sfp_f_br"
     }, {
-        o: 0x0E,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_smlen"
+        o: 0x0E, n: 1, t: "hex", L: "sfp_f_smlen"
     }, {
-        o: 0x0F,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_om2len"
+        o: 0x0F, n: 1, t: "hex", L: "sfp_f_om2len"
     }, {
-        o: 0x10,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_om1len"
+        o: 0x10, n: 1, t: "hex", L: "sfp_f_om1len"
     }, {
-        o: 0x12,
-        n: 1,
-        t: "hex",
-        L: "sfp_f_culen"
+        o: 0x12, n: 1, t: "hex", L: "sfp_f_culen"
     }, {
-        o: 0x14,
-        n: 16,
-        t: "str",
-        L: "sfp_f_vendor"
+        o: 0x14, n: 16, t: "str", L: "sfp_f_vendor"
     }, {
-        o: 0x25,
-        n: 3,
-        t: "hex",
-        L: "sfp_f_oui"
+        o: 0x25, n: 3, t: "hex", L: "sfp_f_oui"
     }, {
-        o: 0x28,
-        n: 16,
-        t: "str",
-        L: "sfp_f_pn"
+        o: 0x28, n: 16, t: "str", L: "sfp_f_pn"
     }, {
-        o: 0x38,
-        n: 2,
-        t: "str",
-        L: "sfp_f_rev"
+        o: 0x38, n: 2, t: "str", L: "sfp_f_rev"
     }, {
-        o: 0x3C,
-        n: 2,
-        t: "hex",
-        L: "sfp_f_wl"
+        o: 0x3C, n: 2, t: "hex", L: "sfp_f_wl"
     }, {
-        o: 0x44,
-        n: 16,
-        t: "str",
-        L: "sfp_f_sn"
+        o: 0x44, n: 16, t: "str", L: "sfp_f_sn"
     }, {
-        o: 0x54,
-        n: 8,
-        t: "str",
-        L: "sfp_f_date"
+        o: 0x54, n: 8, t: "str", L: "sfp_f_date"
+    }, {
+        o: 0x5F, n: 1, t: "hex", L: "sfp_f_cc"
     }];
 
 function sfpH2(x) {
@@ -5779,6 +5743,12 @@ function sfpToBytes(hex) {
     return b;
 }
 
+function sfpBytesHex(b, o, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(sfpH2(b[o + i]));
+    return out.join(" ");
+}
+
 function sfpFieldText(f, b) {
     var i, s = "";
     if (f.t === "str") {
@@ -5788,8 +5758,7 @@ function sfpFieldText(f, b) {
         }
         return s.replace(/\s+$/, "");
     }
-    for (i = 0; i < f.n; i++) s += sfpH2(b[f.o + i]);
-    return s;
+    return sfpBytesHex(b, f.o, f.n);
 }
 
 function sfpChecksums(b) {
@@ -5806,34 +5775,9 @@ function sfpChecksums(b) {
     };
 }
 
-function sfpRender(b) {
-    var box = $("sfp-fields");
-    box.innerHTML = "";
-    SFP_FIELDS.forEach(function(f) {
-        var v = sfpFieldText(f, b);
-        var inp = h("input", {
-            class: "in",
-            "data-o": f.o,
-            "data-n": f.n,
-            "data-t": f.t,
-            value: v,
-            maxlength: f.t === "str" ? f.n : f.n * 2,
-            spellcheck: "false"
-        });
-        inp.addEventListener("input", sfpDirty);
-        box.appendChild(h("label", {
-            class: "row"
-        }, [h("span", {
-            class: "lb",
-            text: t(f.L)
-        }), inp]));
-    });
-    sfpHexTable(b);
-    sfpDirty();
-}
-
 function sfpHexTable(b) {
     var tb = $("sfp-hex").tBodies[0];
+    if (!tb) return;
     tb.innerHTML = "";
     for (var row = 0; row < 8; row++) {
         var tr = tb.insertRow();
@@ -5844,110 +5788,131 @@ function sfpHexTable(b) {
         for (var c = 0; c < 16; c++) {
             var td = tr.insertCell();
             td.className = "num";
-            td.textContent = sfpH2(b[row * 16 + c]);
             td.style.fontFamily = "monospace";
-        }
-    }
-}
-
-/* Build the byte array the fields describe, or null if a hex field is bad. */
-function sfpCollect() {
-    var b = sfpToBytes(SFP_ORIG);
-    var inputs = $("sfp-fields").querySelectorAll("input");
-    for (var k = 0; k < inputs.length; k++) {
-        var el = inputs[k],
-            o = +el.getAttribute("data-o"),
-            n = +el.getAttribute("data-n"),
-            ty = el.getAttribute("data-t");
-        if (ty === "str") {
-            var s = el.value;
-            for (var i = 0; i < n; i++) {
-                var c = i < s.length ? s.charCodeAt(i) : 0x20;
-                b[o + i] = (c >= 0x20 && c < 0x7f) ? c : 0x20;
+            var v = b ? b[row * 16 + c] : 0;
+            td.textContent = b ? sfpH2(v) : "--";
+            if (b && SFP_ORIG && sfpH2(v) !== SFP_ORIG.substr((row * 16 + c) * 2, 2)) {
+                td.style.background = "rgba(255,180,0,.25)";
             }
-        } else {
-            var v = (el.value || "").replace(/[^0-9a-fA-F]/g, "");
-            if (v.length !== n * 2) return null;
-            for (var j = 0; j < n; j++) b[o + j] = parseInt(v.substr(j * 2, 2), 16);
         }
     }
-    return b;
 }
 
-function sfpChangedList(b) {
+function sfpRender(b) {
+    var tb = $("sfp-table").tBodies[0];
+    tb.innerHTML = "";
+    SFP_FIELDS.forEach(function(f) {
+        var tr = tb.insertRow();
+        tr.insertCell().textContent = t(f.L);
+        var vtd = tr.insertCell();
+        var v = h("input", {
+            class: "in",
+            value: sfpFieldText(f, b),
+            maxlength: f.t === "str" ? f.n : f.n * 3,
+            spellcheck: "false",
+            style: "min-width:16em"
+        });
+        vtd.appendChild(v);
+        var otd = tr.insertCell();
+        otd.className = "num";
+        otd.style.fontFamily = "monospace";
+        otd.textContent = "0x" + sfpH2(f.o) + (f.n > 1 ? "-0x" + sfpH2(f.o + f.n - 1) : "");
+        var htd = tr.insertCell();
+        var hx = h("input", {
+            class: "in",
+            value: sfpBytesHex(b, f.o, f.n),
+            spellcheck: "false",
+            style: "font-family:monospace;min-width:12em"
+        });
+        htd.appendChild(hx);
+
+        v.addEventListener("input", function() {
+            for (var i = 0; i < f.n; i++) {
+                var c = i < v.value.length ? v.value.charCodeAt(i) : 0x20;
+                SFP_BYTES[f.o + i] = (c >= 0x20 && c < 0x7f) ? c : 0x20;
+            }
+            hx.value = sfpBytesHex(SFP_BYTES, f.o, f.n);
+            sfpDirty();
+        });
+        hx.addEventListener("input", function() {
+            var s = hx.value.replace(/[^0-9a-fA-F]/g, "");
+            if (s.length !== f.n * 2) {
+                hx.style.borderColor = "var(--bad,#c00)";
+                return;
+            }
+            hx.style.borderColor = "";
+            for (var i = 0; i < f.n; i++)
+                SFP_BYTES[f.o + i] = parseInt(s.substr(i * 2, 2), 16);
+            v.value = sfpFieldText(f, SFP_BYTES);
+            sfpDirty();
+        });
+    });
+    sfpHexTable(b);
+    sfpDirty();
+}
+
+function sfpChangedList() {
     var orig = sfpToBytes(SFP_ORIG),
         out = [];
+    if (!SFP_BYTES) return out;
     for (var i = 0; i < 0x80; i++)
-        if (b[i] !== orig[i]) out.push({
+        if (SFP_BYTES[i] !== orig[i]) out.push({
             reg: i,
-            val: sfpH2(b[i])
+            val: sfpH2(SFP_BYTES[i])
         });
     return out;
 }
 
-/* Names of the fields that differ from what was read, for the dialog. */
-function sfpChangedFields(b) {
+function sfpChangedFields() {
     var orig = sfpToBytes(SFP_ORIG),
         names = [],
-        rest = false;
+        known = {},
+        i;
     SFP_FIELDS.forEach(function(f) {
-        for (var i = 0; i < f.n; i++)
-            if (b[f.o + i] !== orig[f.o + i]) {
-                names.push(t(f.L));
-                return;
-            }
+        var hit = false;
+        for (var j = 0; j < f.n; j++) {
+            known[f.o + j] = 1;
+            if (SFP_BYTES && SFP_BYTES[f.o + j] !== orig[f.o + j]) hit = true;
+        }
+        if (hit) names.push(t(f.L));
     });
-    var known = {};
-    SFP_FIELDS.forEach(function(f) {
-        for (var i = 0; i < f.n; i++) known[f.o + i] = 1;
-    });
-    for (var i = 0; i < 0x80; i++)
-        if (b[i] !== orig[i] && !known[i]) {
-            rest = true;
+    for (i = 0; i < 0x80; i++)
+        if (!known[i] && SFP_BYTES && SFP_BYTES[i] !== orig[i]) {
+            names.push(t("sfp_f_other"));
             break;
         }
-    if (rest) names.push(t("sfp_f_other"));
     return names;
 }
 
 function sfpDirty() {
-    var b = sfpCollect();
     var msg = $("sfp-msg"),
         badges = $("sfp-badges");
-    var inputs = $("sfp-fields").querySelectorAll("input");
-    for (var k = 0; k < inputs.length; k++) {
-        var el = inputs[k],
-            o = +el.getAttribute("data-o"),
-            n = +el.getAttribute("data-n");
-        var orig = sfpToBytes(SFP_ORIG),
-            same = true;
-        for (var i = 0; i < n; i++) {
-            var cur = 0x20;
-            if (el.getAttribute("data-t") === "str") {
-                var c = i < el.value.length ? el.value.charCodeAt(i) : 0x20;
-                cur = (c >= 0x20 && c < 0x7f) ? c : 0x20;
-            } else {
-                var v = (el.value || "").replace(/[^0-9a-fA-F]/g, "");
-                cur = v.length === n * 2 ? parseInt(v.substr(i * 2, 2), 16) : orig[o + i];
-            }
-            if (cur !== orig[o + i]) same = false;
-        }
-        el.style.borderColor = same ? "" : "var(--warn, #d90)";
-        el.style.background = same ? "" : "rgba(255,180,0,.10)";
-    }
-    if (!b) {
-        msg.textContent = t("sfp_badhex");
+    if (!SFP_BYTES) {
+        msg.textContent = "";
+        badges.innerHTML = "";
         return;
     }
-    var ch = sfpChangedList(b);
+    var ch = sfpChangedList();
     msg.textContent = ch.length ? t("sfp_changed", {
         n: ch.length
     }) : "";
-    var cc = sfpChecksums(b);
+    var cc = sfpChecksums(SFP_BYTES);
     badges.innerHTML = "";
-    badges.appendChild(badge("CC " + sfpH2(b[0x3F]) + (cc.baseOk ? "" : " ✗") + " / " + sfpH2(b[0x5F]) + (cc.extOk ? "" : " ✗"),
+    badges.appendChild(badge(sfpH2(SFP_BYTES[0x3F]) + (cc.baseOk ? " ✓" : " ✗") + " | " +
+        sfpH2(SFP_BYTES[0x5F]) + (cc.extOk ? " ✓" : " ✗"),
         cc.baseOk && cc.extOk ? "ok" : "bad",
         "CC_BASE expected " + sfpH2(cc.base) + ", CC_EXT expected " + sfpH2(cc.ext)));
+    sfpHexTable(SFP_BYTES);
+}
+
+function sfpShow(msg) {
+    var tb = $("sfp-table").tBodies[0];
+    tb.innerHTML = "";
+    var tr = tb.insertRow();
+    var td = tr.insertCell();
+    td.colSpan = 4;
+    td.className = "mut";
+    td.textContent = msg;
 }
 
 function sfpLoad(slot) {
@@ -5958,15 +5923,25 @@ function sfpLoad(slot) {
         SFP_SLOTS[slot] = m;
         sfpSlotButtons();
         if (!m.present || !SFP_ORIG) {
-            $("sfp-fields").innerHTML = '<p class="mut">' + t("sfp_empty") + "</p>";
-            $("sfp-hex").tBodies[0].innerHTML = "";
+            SFP_BYTES = null;
+            sfpShow(t("sfp_empty"));
+            sfpHexTable(null);
             $("sfp-msg").textContent = "";
             $("sfp-badges").innerHTML = "";
+            $("sfp-note").textContent = "";
             return;
         }
-        sfpRender(sfpToBytes(SFP_ORIG));
-    }).catch(function() {
-        $("sfp-fields").innerHTML = '<p class="mut">' + t("sfp_readfail") + "</p>";
+        SFP_BYTES = sfpToBytes(SFP_ORIG);
+        try {
+            sfpRender(SFP_BYTES);
+            $("sfp-note").textContent = t("sfp_slot_note", {
+                p: m.port
+            });
+        } catch (e) {
+            sfpShow(t("sfp_renderfail") + " " + (e && e.message ? e.message : e));
+        }
+    }).catch(function(e) {
+        sfpShow(t("sfp_readfail") + " " + (e && e.message ? e.message : e));
     });
 }
 
@@ -5977,27 +5952,25 @@ function sfpSlotButtons() {
         var m = SFP_SLOTS[i];
         var label = "SFP " + (i + 1);
         if (m) label += " · " + t("c_port") + " " + m.port + (m.present ? "" : " · " + t("sfp_empty"));
-        var b = h("button", {
+        box.appendChild(h("button", {
             class: "ctl" + (i === SFP_SLOT ? " pri" : ""),
             text: label,
             onclick: function() {
                 sfpLoad(i);
             }
-        });
-        box.appendChild(b);
+        }));
     });
 }
 
 function sfpProbe() {
-    return Promise.all([getJSON("/sfp_eeprom1.json"), getJSON("/sfp_eeprom2.json")])
-        .then(function(r) {
-            SFP_SLOTS = r;
-            /* Prefer a slot that actually holds a module. */
-            SFP_SLOT = r[0] && r[0].present ? 0 : (r[1] && r[1].present ? 1 : 0);
-            return sfpLoad(SFP_SLOT);
-        }).catch(function() {
-            return sfpLoad(SFP_SLOT);
-        });
+    return sfpLoad(SFP_SLOT).then(function() {
+        /* Fill the label of the other slot too, one request at a time. */
+        var other = SFP_SLOT ? 0 : 1;
+        return getJSON("/sfp_eeprom" + (other + 1) + ".json").then(function(m) {
+            SFP_SLOTS[other] = m;
+            sfpSlotButtons();
+        }, function() {});
+    });
 }
 
 function sfpUnlockCmd() {
@@ -6012,15 +5985,9 @@ function sfpUnlockCmd() {
 }
 
 function sfpWrite() {
-    var b = sfpCollect();
-    if (!b) {
-        toast(t("sfp_badhex"), "err");
-        return;
-    }
     var unlock = sfpUnlockCmd();
-    if (!unlock) return;
-    var ch = sfpChangedList(b);
-    var fields = sfpChangedFields(b);
+    if (!unlock || !SFP_BYTES) return;
+    var ch = sfpChangedList();
     if (!ch.length) {
         toast(t("sfp_nochange"));
         return;
@@ -6033,7 +6000,7 @@ function sfpWrite() {
         }),
         h("p", {
             class: "small mut",
-            text: fields.join(", ")
+            text: sfpChangedFields().join(", ")
         })
     ]);
     confirmModal(t("sfp_confirm_t"), detail, function() {
@@ -6048,8 +6015,6 @@ function sfpWrite() {
     });
 }
 
-/* One click: set the transceiver codes to 10G Ethernet and the bit rate to
- * 10.3 GBd, then fix the checksum (the firmware's "sfp patch"). */
 function sfpFc2Eth() {
     var unlock = sfpUnlockCmd();
     if (!unlock) return;

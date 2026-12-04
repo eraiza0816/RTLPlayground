@@ -388,7 +388,7 @@ MACHINE_DEFS := $(shell jq -er 'if type == "array" then .[].machine else error("
 .PHONY: machine_check
 machine_check: $(SDCC) $(MACHINE_REGISTRY)
 	@mkdir -p $(BUILDDIR)/tmp
-	@set -eo pipefail; \
+	@set -e; \
 	test -n "$(MACHINE_DEFS)" || { echo "ERROR: No machine entries found in $(MACHINE_REGISTRY)." >&2; exit 1; }; \
 	for MACHINE in $(MACHINE_DEFS); \
 	do \

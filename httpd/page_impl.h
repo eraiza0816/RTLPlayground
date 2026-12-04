@@ -19,6 +19,8 @@ void char_to_html(char c);
 
 void itoa16_html(uint16_t v);
 
+void send_bad_request(void);
+
 bool send_counters(uint8_t phys_port);
 void send_ports(void);
 void send_status(void);

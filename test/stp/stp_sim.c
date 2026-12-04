@@ -117,6 +117,10 @@ static void sim_cmd(const char *line)
 			cmd_words_b[cmd_words_len++] = i;
 	err_status = ERR_OK;
 	stp_parse();
+	/* The CLI defers link-changing actions so the reply can be sent
+	 * first; apply them here before the scenario checks the state. */
+	ticks += 1000;
+	stp_setup_poll();
 }
 
 void execute_config(void)

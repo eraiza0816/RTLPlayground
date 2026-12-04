@@ -2445,7 +2445,11 @@ void cmd_parser(void) __banked
 		/* "qos" and "acl" programming is disabled: the reference
 		 * register map does not decode on this chip and writing it
 		 * resets the switch.  /qos.json and /acl.json stay readable. */
-				} else if (cmd_compare(0, "ping")) {
+				} else if (cmd_compare(0, "qos")) {
+			parse_qos();
+		} else if (cmd_compare(0, "acl")) {
+			parse_acl();
+		} else if (cmd_compare(0, "ping")) {
 			if (cmd_words_len < 2) {
 				print_string("Usage: ping <ip>\n");
 			} else if (parse_ip(cmd_words_b[1])) {

@@ -1359,6 +1359,73 @@ static void sfp_cmd_write(uint8_t slot)
 	}
 }
 
+/* Parse a two-digit hex word of the command line. */
+static uint8_t sfp_hex_word(uint8_t word, uint8_t *ok)
+{
+	uint8_t p = cmd_words_b[word];
+	uint8_t hi = sfp_hex(cmd_buffer[p]);
+	uint8_t lo = sfp_hex(cmd_buffer[p + 1]);
+	if (hi > 15 || lo > 15) {
+		*ok = 0;
+		return 0;
+	}
+	return (uint8_t)((hi << 4) | lo);
+}
+
+/* "sfp <port> nopw": write without sending an unlock password.  The write
+ * path still tries the built-in key list when the module NACKs. */
+static void sfp_cmd_nopw(uint8_t slot)
+{
+	sfp_pw_ok = 1;
+	print_string(" Writing without an unlock password\n");
+}
+
+/* "sfp <port> pw <hh> <hh> <hh> <hh>": the 4-byte vendor write password. */
+static void sfp_cmd_pw(uint8_t slot)
+{
+	uint8_t ok = 1;
+	if (cmd_words_len < 7) {
+		print_string(" Usage: sfp <port> pw <hh> <hh> <hh> <hh>\n");
+		return;
+	}
+	for (uint8_t i = 0; i < 4; i++)
+		sfp_pw[i] = sfp_hex_word(3 + i, &ok);
+	if (!ok) {
+		print_string(" Invalid hex password\n");
+		return;
+	}
+	sfp_pw_ok = 2;
+	print_string(" Password set\n");
+}
+
+/* "sfp <port> set <reg> <hh>": write one EEPROM byte.  This is the primitive
+ * the WebUI editor uses to apply individual fields. */
+static void sfp_cmd_set(uint8_t slot)
+{
+	uint8_t ok = 1;
+	uint8_t reg;
+	uint8_t val;
+
+	if (cmd_words_len < 5) {
+		print_string(" Usage: sfp <port> set <reg> <hh>\n");
+		return;
+	}
+	reg = sfp_hex_word(3, &ok);
+	val = sfp_hex_word(4, &ok);
+	if (!ok) {
+		print_string(" Invalid hex value\n");
+		return;
+	}
+	if (!sfp_pw_check()) return;
+	sfp_pw_pending = (sfp_pw_ok == 2);
+	if (sfp_write_reg(slot, reg, val)) {
+		print_string(" Write failed!\n");
+		return;
+	}
+	print_string(" OK: 0x"); print_byte(reg);
+	print_string(" = 0x"); print_byte(val); write_char('\n');
+}
+
 static __code struct {
 	__code uint8_t *name;
 	void (*fn)(uint8_t);
@@ -1373,6 +1440,9 @@ static __code struct {
 	{"checksum", sfp_cmd_checksum},
 	{"bulk", sfp_cmd_bulk},
 	{"write", sfp_cmd_write},
+	{"set", sfp_cmd_set},
+	{"pw", sfp_cmd_pw},
+	{"nopw", sfp_cmd_nopw},
 };
 
 
@@ -1381,7 +1451,7 @@ void parse_sfp(void)
 	uint8_t slot;
 	uint8_t port;
 
-	if (cmd_words_len != 1 && cmd_words_len != 3)
+	if (cmd_words_len < 1 || cmd_words_len == 2)
 		goto err;
 
 	if (cmd_words_len == 1) {
@@ -1460,9 +1530,10 @@ void parse_sfp(void)
 err:
 	cmd_error("Usage:\n"
 		  "\tsfp [<PORT> [1g|2g5|10g|100m|auto]]\n"
-		  "\tsfp <PORT> describe | dump | save | restore | fix\n"
-		  "\tsfp <PORT> checksum | patch <reg> <hex>... | clone <src-port> | bulk\n"
-		  "\tsfp <PORT> write            (write the whole 256-byte staged image)\n");
+		  "\tsfp <PORT> describe | dump | save | restore | fix | patch\n"
+		  "\tsfp <PORT> checksum | clone | bulk <hex...> | write\n"
+		  "\tsfp <PORT> set <reg> <hh>     (write one EEPROM byte)\n"
+		  "\tsfp <PORT> nopw | pw <hh> <hh> <hh> <hh>\n");
 }
 
 

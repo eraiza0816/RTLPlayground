@@ -77,6 +77,7 @@ var LANG = {
         sfp_f_sn: "Serial number",
         sfp_f_date: "Date code",
         sfp_f_other: "other bytes",
+        sfp_f_cc: "CC_EXT (checksum)",
         sfp_changed: "{n} byte(s) changed",
         sfp_raw: "Raw bytes (0x00-0x7F, read-only)",
         sfp_h: "vendor data of the module in the cage",
@@ -524,6 +525,7 @@ var LANG = {
         sfp_f_sn: "シリアル番号",
         sfp_f_date: "製造日",
         sfp_f_other: "その他のバイト",
+        sfp_f_cc: "CC_EXT (チェックサム)",
         sfp_changed: "{n} バイト変更",
         sfp_raw: "生データ (0x00-0x7F, 参照のみ)",
         sfp_h: "装着モジュールのベンダ情報",
@@ -5897,11 +5899,11 @@ function sfpDirty() {
         n: ch.length
     }) : "";
     var cc = sfpChecksums(SFP_BYTES);
-    badges.innerHTML = "";
-    badges.appendChild(badge(sfpH2(SFP_BYTES[0x3F]) + (cc.baseOk ? " ✓" : " ✗") + " | " +
+    /* badge() returns markup, not a node. */
+    badges.innerHTML = badge(sfpH2(SFP_BYTES[0x3F]) + (cc.baseOk ? " ✓" : " ✗") + " | " +
         sfpH2(SFP_BYTES[0x5F]) + (cc.extOk ? " ✓" : " ✗"),
         cc.baseOk && cc.extOk ? "ok" : "bad",
-        "CC_BASE expected " + sfpH2(cc.base) + ", CC_EXT expected " + sfpH2(cc.ext)));
+        "CC_BASE expected " + sfpH2(cc.base) + ", CC_EXT expected " + sfpH2(cc.ext));
     sfpHexTable(SFP_BYTES);
 }
 

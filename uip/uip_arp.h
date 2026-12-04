@@ -138,4 +138,7 @@ void uip_arp_timer(void) __banked;
 /** @} */
 /** @} */
 
+uint8_t uip_arp_entry_next(__xdata uint8_t * __xdata ip, __xdata uint8_t * __xdata mac,
+			   __xdata uint8_t * __xdata age) __banked;
+
 #endif /* __UIP_ARP_H__ */

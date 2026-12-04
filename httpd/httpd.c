@@ -1256,6 +1256,12 @@ newdata:
 				send_bandwidth();
 			} else if (is_word(q, "/status.json")) {
 				send_status();
+			} else if (is_word(q, "/ping.json")) {
+				send_ping();
+			} else if (is_word(q, "/arp.json")) {
+				send_arp();
+			} else if (is_word(q, "/storm-control.json")) {
+				send_storm();
 			} else if (is_word(q, "/mtu.json")) {
 				send_mtu();
 			} else if (is_word(q, "/sfp_eeprom1.json")) {

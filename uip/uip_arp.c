@@ -140,6 +140,39 @@ static __xdata u8_t tmpage;
  *
  */
 /*-----------------------------------------------------------------------------------*/
+/* Scan pointer for uip_arp_entry_next().  Walked byte-wise: indexing the
+ * struct array with a variable needs 16-bit multiply temporaries and
+ * internal RAM is full. */
+static __xdata uint8_t * __xdata arp_scan;
+
+/*
+ * Return the next in-use ARP table entry.  Fills ip (4 bytes, a.b.c.d
+ * order), mac (6 bytes) and the age in 10 s ticks; returns 0 at the end of
+ * the table and restarts the scan there.
+ */
+uint8_t uip_arp_entry_next(__xdata uint8_t * __xdata ip, __xdata uint8_t * __xdata mac,
+			   __xdata uint8_t * __xdata age) __banked
+{
+	__xdata uint8_t * __xdata end = (__xdata uint8_t * __xdata)&arp_table[UIP_ARPTAB_SIZE];
+
+	if (!arp_scan)
+		arp_scan = (__xdata uint8_t * __xdata)&arp_table[0];
+	while (arp_scan < end) {
+		if (arp_scan[0] | arp_scan[1] | arp_scan[2] | arp_scan[3]) {
+			ip[0] = arp_scan[0]; ip[1] = arp_scan[1];
+			ip[2] = arp_scan[2]; ip[3] = arp_scan[3];
+			mac[0] = arp_scan[4]; mac[1] = arp_scan[5]; mac[2] = arp_scan[6];
+			mac[3] = arp_scan[7]; mac[4] = arp_scan[8]; mac[5] = arp_scan[9];
+			*age = arp_scan[10];
+			arp_scan += 11;
+			return 1;
+		}
+		arp_scan += 11;
+	}
+	arp_scan = 0;
+	return 0;
+}
+
 void
 uip_arp_init(void) __banked
 {

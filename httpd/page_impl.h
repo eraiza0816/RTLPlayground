@@ -24,6 +24,8 @@ void send_ports(void);
 void send_status(void);
 void send_mtu(void);
 void send_sfp_eeprom(uint8_t slot);
+void send_ping(void);
+void send_arp(void);
 void send_traffic(void);
 void send_vlan(uint16_t vlan);
 void send_basic_info(void);

@@ -19,6 +19,8 @@
 #include "page_impl.h"
 #include "syslog.h"
 #include "dhcp.h"
+#include "ping.h"
+#include "uip/uip_arp.h"
 
 // #define DEBUG
 #include "debug.h"
@@ -1175,6 +1177,70 @@ void send_sfp_eeprom(uint8_t slot_no)
 			byte_to_html(sfp_buf[j]);
 	}
 	str_code_to_html("\"}");
+}
+
+/* GET /ping.json: state of the last/current CLI ping. */
+void send_ping(void)
+{
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	char_to_html('{');
+	str_code_to_html(JSONQUOTE("state") ":");
+	itoa_html(ping_state);
+	str_code_to_html("," JSONQUOTE("dst") ":\"");
+	itoa_html(ping_dst[0]); char_to_html('.');
+	itoa_html(ping_dst[1]); char_to_html('.');
+	itoa_html(ping_dst[2]); char_to_html('.');
+	itoa_html(ping_dst[3]);
+	char_to_html('"');
+	str_code_to_html("," JSONQUOTE("sent") ":");
+	itoa_html(ping_sent);
+	str_code_to_html("," JSONQUOTE("rcvd") ":");
+	itoa_html(ping_rcvd);
+	str_code_to_html("," JSONQUOTE("min_rtt") ":");
+	itoa16_html(ping_rcvd ? ping_min_rtt : 0);
+	str_code_to_html("," JSONQUOTE("max_rtt") ":");
+	itoa16_html(ping_rcvd ? ping_max_rtt : 0);
+	str_code_to_html("," JSONQUOTE("sum_rtt") ":");
+	itoa16_html(ping_rcvd ? ping_sum_rtt : 0);
+	char_to_html('}');
+}
+
+/* GET /arp.json: the uIP ARP cache. */
+void send_arp(void)
+{
+	__xdata uint8_t arp_ip[4];
+	__xdata uint8_t arp_mac[6];
+	__xdata uint8_t arp_age;
+	__xdata uint8_t j;
+	__xdata uint8_t n = 0;
+	__xdata uint8_t first = 1;
+
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	char_to_html('[');
+	while (uip_arp_entry_next(arp_ip, arp_mac, &arp_age)) {
+		if (slen + 70 > TCP_OUTBUF_SIZE)
+			break;
+		if (!first)
+			char_to_html(',');
+		first = 0;
+		str_code_to_html("{" JSONQUOTE("ip") ":\"");
+		itoa_html(arp_ip[0]); char_to_html('.');
+		itoa_html(arp_ip[1]); char_to_html('.');
+		itoa_html(arp_ip[2]); char_to_html('.');
+		itoa_html(arp_ip[3]);
+		str_code_to_html("\"," JSONQUOTE("mac") ":\"");
+		for (j = 0; j < 6; j++) {
+			if (j)
+				char_to_html(':');
+			byte_to_html(arp_mac[j]);
+		}
+		str_code_to_html("\"," JSONQUOTE("age") ":");
+		itoa_html(arp_age);
+		char_to_html('}');
+		if (++n >= UIP_ARPTAB_SIZE)
+			break;
+	}
+	char_to_html(']');
 }
 
 void send_traffic(void)

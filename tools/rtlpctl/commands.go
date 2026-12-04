@@ -273,11 +273,23 @@ func cmdCmd(client *Client, args []string, asJSON bool, force bool) error {
 			return fmt.Errorf("validation: %w (use --force to send anyway)", err)
 		}
 	}
-	err := client.PostRaw("/cmd", "text/plain", strings.NewReader(cmdText))
+	text, err := client.PostText("/cmd", "text/plain", strings.NewReader(cmdText))
 	if err != nil {
 		return err
 	}
-	fmt.Println("OK")
+	if asJSON {
+		printJSON(map[string]string{"output": text})
+		return nil
+	}
+	if strings.TrimSpace(text) == "" {
+		/* Configuring commands print nothing. */
+		fmt.Println("OK")
+		return nil
+	}
+	fmt.Print(text)
+	if !strings.HasSuffix(text, "\n") {
+		fmt.Println()
+	}
 	return nil
 }
 

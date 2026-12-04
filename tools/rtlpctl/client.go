@@ -216,21 +216,28 @@ func (c *Client) PostForm(path string, data url.Values) (string, error) {
 }
 
 func (c *Client) PostRaw(path, contentType string, body io.Reader) error {
+	_, err := c.PostText(path, contentType, body)
+	return err
+}
+
+// PostText posts the body and returns the response text.  /cmd answers with
+// whatever the CLI command printed, which the caller usually wants to show.
+func (c *Client) PostText(path, contentType string, body io.Reader) (string, error) {
 	req, err := http.NewRequest("POST", c.baseURL+path, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Content-Type", contentType)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusOK {
-		return nil
-	}
 	b, _ := io.ReadAll(resp.Body)
-	return fmt.Errorf("request failed (status %d): %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	if resp.StatusCode == http.StatusOK {
+		return string(b), nil
+	}
+	return "", fmt.Errorf("request failed (status %d): %s", resp.StatusCode, strings.TrimSpace(string(b)))
 }
 
 func (c *Client) UploadFile(path, fieldName, filePath string) error {

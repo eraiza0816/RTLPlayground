@@ -902,6 +902,38 @@ void cpy_4(__xdata uint8_t dest[], __xdata uint8_t source[])
 }
 
 
+/* SFP slots are numbered by front-panel port order: slot 1 is the SFP port
+ * with the lower port number.  Returns the sds index, or -1. */
+int8_t sfp_slot_sds(uint8_t slot)
+{
+	uint8_t i, n = 0;
+	int8_t first = -1, second = -1;
+	uint8_t p_first = 0, p_second = 0;
+
+	for (i = 0; i < 2; i++) {
+		uint8_t p;
+		if (machine.sds_settings[i].usage != SDS_SFP)
+			continue;
+		p = machine.log_to_phys_port[i == 0 ? MAC_SDS0 : MAC_SDS1];
+		if (n == 0) {
+			first = (int8_t)i;
+			p_first = p;
+		} else {
+			second = (int8_t)i;
+			p_second = p;
+		}
+		n++;
+	}
+	if (slot < 1 || slot > n)
+		return -1;
+	if (n == 1)
+		return first;
+	if (p_first <= p_second)
+		return slot == 1 ? first : second;
+	return slot == 1 ? second : first;
+}
+
+
 void read_reg_timer(__xdata uint32_t * tmr)
 {
 	/* RTL837X_REG_SEC_COUNTER does not count on every board, which left

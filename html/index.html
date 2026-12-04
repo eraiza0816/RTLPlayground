@@ -424,27 +424,33 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
     </section>
 
     <section class="tab" id="tab-sfp">
-      <div class="card"><h2><span data-i18n="sfp_title">SFP EEPROM</span> <span class="hint" data-i18n="sfp_h">vendor data of the module in the cage</span></h2>
-        <div class="row">
-          <label class="row"><span class="lb" data-i18n="sfp_slot">Module</span>
-            <select class="in" id="sfp-slot"><option value="0">SFP 1</option><option value="1">SFP 2</option></select>
-          </label>
-          <button class="ctl" id="sfp-read" data-i18n="sfp_read">Read</button>
-          <span class="small mut" id="sfp-info"></span>
-        </div>
-        <label class="row" style="margin-top:8px"><span class="lb" data-i18n="sfp_pw">Unlock password</span>
-          <input class="in" id="sfp-pw" maxlength="8" placeholder="8 hex, empty = no password" data-i18n-p="sfp_pw_p"></label>
-      </div>
       <div class="card">
-        <div class="scrollx"><table class="t" id="sfp-hex"><tbody></tbody></table></div>
+        <h2><span data-i18n="sfp_title">SFP EEPROM</span> <span class="hint" data-i18n="sfp_h">edit the vendor data of the module in the cage</span></h2>
+        <div class="row" id="sfp-slots"></div>
         <div class="row" style="margin-top:10px">
+          <span class="lb" data-i18n="sfp_pw">Unlock password</span>
+          <input class="in" id="sfp-pw" maxlength="8" placeholder="8 hex, empty = no password" data-i18n-p="sfp_pw_p">
+          <span class="small mut" id="sfp-badges"></span>
+        </div>
+      </div>
+
+      <div class="card" id="sfp-fields-card">
+        <div class="grid2" id="sfp-fields"></div>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary data-i18n="sfp_raw">Raw bytes (0x00-0x7F, read-only)</summary>
+          <div class="scrollx" style="margin-top:10px"><table class="t" id="sfp-hex"><tbody></tbody></table></div>
+        </details>
+        <div class="row" style="margin-top:12px">
           <button class="ctl pri" id="sfp-write" data-i18n="sfp_write">Write changes</button>
           <button class="ctl" id="sfp-ccfix" data-i18n="sfp_ccfix">Fix checksums</button>
           <button class="ctl" id="sfp-save" data-i18n="sfp_save">Save backup</button>
           <button class="ctl" id="sfp-restore" data-i18n="sfp_restore">Restore backup</button>
           <span class="small mut" id="sfp-msg"></span>
         </div>
-        <p class="small mut" style="margin-top:8px" data-i18n="sfp_note">0x00-0x7F is the module's static EEPROM. Changed bytes are highlighted; writing them also fixes both checksums. Backups live in flash and survive firmware updates.</p>
+        <p class="small mut" style="margin-top:8px" data-i18n="sfp_note">Text fields are space padded to their fixed length. Writing recomputes both checksums. A backup is kept in flash and survives firmware updates.</p>
       </div>
     </section>
 

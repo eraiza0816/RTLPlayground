@@ -1130,15 +1130,17 @@ void send_mtu(void)
 }
 
 
-/* GET /sfp_eepromN.json (N = 0|1): the static half (0x00-0x7f) of an SFP
+/* GET /sfp_eepromN.json (N = slot 1|2, front-panel order): the static half of an SFP
  * EEPROM as one hex string, plus whether a module sits in the cage.  The
  * editor writes bytes back through /cmd ("sfp <slot> set <reg> <hh>"), so
  * there is only one write path in the firmware. */
-void send_sfp_eeprom(uint8_t slot)
+void send_sfp_eeprom(uint8_t slot_no)
 {
+	uint8_t slot;
 	uint8_t i, j;
 
-	if (slot > 1 || machine.sds_settings[slot].usage != SDS_SFP) {
+	slot = (uint8_t)sfp_slot_sds(slot_no);
+	if (slot_no < 1 || slot_no > 2 || slot > 1) {
 		send_bad_request();
 		return;
 	}
@@ -1146,7 +1148,7 @@ void send_sfp_eeprom(uint8_t slot)
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	dbg_string("sending sfp eeprom\n");
 	str_code_to_html("{" JSONQUOTE("slot") ":");
-	itoa_html((uint8_t)(slot + 1));
+	itoa_html(slot_no);
 	str_code_to_html("," JSONQUOTE("port") ":");
 	itoa_html(machine.log_to_phys_port[slot ? MAC_SDS1 : MAC_SDS0]);
 	str_code_to_html("," JSONQUOTE("present") ":");

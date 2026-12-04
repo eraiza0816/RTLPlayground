@@ -1515,17 +1515,15 @@ void parse_sfp(void)
 	if (sds >= 0 && machine.sds_settings[sds].usage == SDS_SFP) {
 		slot = (uint8_t)sds;
 	} else {
-		/* The fork's CLI numbered SFP slots 1..2 and rtlpctl still
-		 * validates that spelling.  "port" is the logical port here, so
-		 * map back to the front-panel number the user typed. */
-		uint8_t phys = machine.log_to_phys_port[port];
-		if (phys >= 1 && phys <= 2
-		    && machine.sds_settings[phys - 1].usage == SDS_SFP)
-			slot = phys - 1;
-		else {
+		/* Slot numbers follow the front panel: slot 1 is the SFP port
+		 * with the lower port number.  "port" is the logical port here,
+		 * so map back to the number the user typed. */
+		int8_t by_slot = sfp_slot_sds(machine.log_to_phys_port[port]);
+		if (by_slot < 0) {
 			cmd_error("This is not SFP port\n");
 			return;
 		}
+		slot = (uint8_t)by_slot;
 	}
 	if (cmd_compare(2, "10g")) {
 		print_string(" 10G\n");

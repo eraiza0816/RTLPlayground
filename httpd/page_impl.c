@@ -222,7 +222,7 @@ void send_basic_info(void)
 	itoa_html(syslog_state.server_ip[2]); char_to_html('.');
 	itoa_html(syslog_state.server_ip[3]); char_to_html(':');
 	itoa16_html(syslog_state.server_port);
-	str_code_to_html("\"," JSONQUOTE("psk") ":");
+	str_code_to_html("\"," JSONQUOTE("psk") ":\"");
 	{
 		extern __xdata uint8_t preshared_key[32];
 		uint8_t psk_set = 0;

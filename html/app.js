@@ -4948,7 +4948,7 @@ function sysLoad() {
         if (sl[0] && sl[0] !== "0.0.0.0") $("sy-sysip").value = sl[0];
         if (sl[1]) $("sy-sysport").value = sl[1];
         if (S.info.session_timeout) $("sy-sesstmo").value = S.info.session_timeout;
-        syPskState(S.info.psk);
+        syPskState(S.info.psk === "1" || S.info.psk === 1);
     }).catch(function() {});
     cfgReload();
     dnsLoad();

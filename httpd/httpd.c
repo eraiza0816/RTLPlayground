@@ -1076,12 +1076,6 @@ void httpd_appcall(void)
 	write_char(' ');
 #endif
 	if(uip_connected()) {
-		if (http_owner && http_owner != uip_conn) {
-			dbg_string("Busy, closing extra connection\n");
-			uip_close();
-			return;
-		}
-		http_owner = uip_conn;
 		dbg_string("Connected...\n");
 		s->tstate = TSTATE_NONE;
 		s->fw_reset_pending = 0; // explicitly initialize reused XDATA appstate
@@ -1173,6 +1167,15 @@ void httpd_appcall(void)
 		}
 	} else if (uip_newdata() && s->tstate != TSTATE_TX) {
 newdata:
+		/* Two requests must not be built in the shared outbuf at once.
+		 * Browsers open preconnect sockets without sending anything, so
+		 * the check is made here rather than on connect. */
+		if (http_owner && http_owner != uip_conn) {
+			dbg_string("Busy, closing the second request\n");
+			uip_close();
+			return;
+		}
+		http_owner = uip_conn;
 		cont_len = 0;
 		dbg_char('<'); dbg_short(uip_len); dbg_char('\n');
 		__xdata uint8_t *p = uip_appdata;

@@ -175,6 +175,7 @@ create_build_dir: $(SDCC)
 	mkdir -p "$(BUILDDIR)/machine"
 	mkdir -p "$(BUILDDIR)/machine/pcb"
 	mkdir -p "$(BUILDDIR)/crypto"
+	mkdir -p "$(BUILDDIR)/telnetd"
 
 $(MACHINE_REGISTRY):
 	@echo "ERROR: machine registry is missing (expected $(MACHINE_REGISTRY))." >&2
@@ -251,6 +252,7 @@ SRCS += \
 	httpd/page_impl.c \
 	httpd/html_out.c \
 	httpd/page_stp.c
+SRCS += telnetd/telnetd.c
 SRCS += \
 	uip/uip.c \
 	uip/uiplib.c \

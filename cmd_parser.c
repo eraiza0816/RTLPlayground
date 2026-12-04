@@ -28,6 +28,7 @@
 #include "dns.h"
 #include "ntp.h"
 #include "uip/uip.h"
+#include "telnetd/telnetd.h"
 #include "version.h"
 
 #include "machine.h"
@@ -1940,6 +1941,19 @@ void cmd_parser(void) __banked
 			parse_port();
 		} else if (cmd_compare(0, "mtu")) {
 			parse_mtu();
+		} else if (cmd_compare(0, "telnet")) {
+			if (cmd_words_len < 2) {
+				print_string("telnet is ");
+				print_string(telnet_enabled ? "on\n" : "off\n");
+			} else if (cmd_compare(1, "on")) {
+				telnet_enabled = 1;
+				print_string("telnet on\n");
+			} else if (cmd_compare(1, "off")) {
+				telnet_enabled = 0;
+				print_string("telnet off\n");
+			} else {
+				cmd_error("Usage: telnet [on|off]\n");
+			}
 		} else if (cmd_compare(0, "syslog")) {
 			parse_syslog();
 		} else if (cmd_compare(0, "dns")) {

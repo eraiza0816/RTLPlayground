@@ -27,6 +27,7 @@
 #include "uip/uipopt.h"
 #include "uip/uip.h"
 #include "uip/uip_arp.h"
+#include "telnetd/telnetd.h"
 #include "machine.h"
 #include "phy.h"
 #include "syslog.h"
@@ -154,6 +155,9 @@ __xdata bool button_last;
 __xdata uint8_t button_sec_counter_last;
 volatile __bit tx_buf_empty;
 
+/* Telnet console (telnetd/), enabled until "telnet off". */
+__xdata uint8_t telnet_enabled = 1;
+
 
 struct eth_in {
 	struct uip_eth_addr dst;
@@ -260,6 +264,13 @@ void write_char_no_syslog(char c)
 	}
 	tx_buf_empty = 0;
 	SBUF = c;
+
+	/* Mirror the console output to logged-in telnet clients. */
+	if (telnet_enabled && telnet_is_connected() && telnet_echo_enabled()) {
+		if (c == '\n')
+			telnet_tx_enqueue('\r');
+		telnet_tx_enqueue(c);
+	}
 }
 
 void write_char(char c)
@@ -1789,6 +1800,7 @@ void main(void)
 	uip_init();
 	uip_arp_init();
 	httpd_init();
+	telnetd_init();
 	lldp_init();
 
 	management_vlan = 1; // Default management VLAN is 1

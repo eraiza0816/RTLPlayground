@@ -15,3 +15,7 @@ build/
 !test/stub/html_data.h
 !test/stub/version.h
 .vscode
+
+# local test tooling
+tools/webuitest/node_modules/
+tools/__pycache__/

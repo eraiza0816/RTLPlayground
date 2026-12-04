@@ -397,12 +397,12 @@ void acl_show(void) __banked
 		if (acl_byte == 0) {
 			// DMAC: mac[5]..mac[0]
 			print_string(" mac ");
-			itoa((acl_d1 >> 8) & 0xff); write_char(':');
-			itoa(acl_d1 & 0xff); write_char(':');
-			itoa((acl_d0 >> 24) & 0xff); write_char(':');
-			itoa((acl_d0 >> 16) & 0xff); write_char(':');
-			itoa((acl_d0 >> 8) & 0xff); write_char(':');
-			itoa(acl_d0 & 0xff);
+			print_byte((acl_d1 >> 8) & 0xff); write_char(':');
+			print_byte(acl_d1 & 0xff); write_char(':');
+			print_byte((acl_d0 >> 24) & 0xff); write_char(':');
+			print_byte((acl_d0 >> 16) & 0xff); write_char(':');
+			print_byte((acl_d0 >> 8) & 0xff); write_char(':');
+			print_byte(acl_d0 & 0xff);
 		} else if (acl_byte == 1) {
 			// DIP: field[2] = ip low 16 bits, field[3] = ip high 16
 			// bits, both in word 1 (acl_d1)

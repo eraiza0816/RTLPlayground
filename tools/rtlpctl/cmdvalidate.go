@@ -377,12 +377,8 @@ func vBW(words []string) error {
 }
 
 func vStp(words []string) error {
-	if len(words) > 2 {
-		return fmt.Errorf("usage: stp [on|off]")
-	}
-	if len(words) == 2 && words[1] != "on" && words[1] != "off" {
-		return fmt.Errorf("usage: stp [on|off]")
-	}
+	// The firmware validates the full stp command set (on/off/status/
+	// clear/prio/hello/... and per-port options); pass it through.
 	return nil
 }
 
@@ -561,7 +557,7 @@ func vQos(words []string) error {
 // field (mac, vlan or ip) per rule.
 func vAcl(words []string) error {
 	if len(words) == 1 {
-		return fmt.Errorf("usage: acl on|off|show|add|del")
+		return nil // plain "acl" prints the usage on the switch
 	}
 	if len(words) == 2 {
 		switch words[1] {

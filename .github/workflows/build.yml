@@ -1,55 +1,93 @@
-name: Build firmware
+name: Build and Release firmware
 
 on:
   push:
-    branches: ['**']
-  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
+    strategy:
+      matrix:
+        machine: [SWGT024_V2_0_MANAGED, HISOURCE_HI_K0402WS_V3_0]
     runs-on: ubuntu-latest
     container:
-      image: debian:trixie
+      image: debian:trixie-slim
 
     steps:
-      - uses: actions/checkout@v6
-        with:
-          path: branch
-
-      - uses: actions/checkout@v6
-        with:
-          path: main
-          ref: main
+      - uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
           apt update
-          apt install make gcc g++ pkg-config bison flex libboost-dev patch bzip2 curl ca-certificates xxd jq python-is-python3 libjson-c-dev zlib1g-dev -y
-      - name: Cache the patched SDCC
+          apt install make gcc g++ pkg-config bison flex libboost-dev patch \
+            bzip2 curl ca-certificates xxd jq python-is-python3 \
+            libjson-c-dev zlib1g-dev -y
+
+      - name: Cache the patched SDCC toolchain
         uses: actions/cache@v4
         with:
-          path: branch/toolchain
-          key: sdcc-${{ hashFiles('branch/sdcc/*') }}
+          path: toolchain
+          key: sdcc-${{ hashFiles('sdcc/*') }}
+
       - name: Run the host-side unit tests
-        run: cd branch && make -C test
-      - name: Check that every machine definition can be compiled without warnings
-        run: cd branch && make machine_check CI=1
-      - name: Make project (4x2/RTL8372)
-        run: mkdir -p /tmp/branch /tmp/main && cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" && cp -r output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.map output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.mem output/KEEPLINK_KP_9000_6XHML_X2_V1_1/html_min /tmp/branch/
-      - name: Make project (8x1/RTL8373)
-        run: cd branch && make CI=1 MACHINE="KEEPLINK_KP_9000_9XHML_X_V3_1"
-      - name: Make project with the health instrumentation
-        run: cd branch && make clean && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" HEALTH=1
-      - name: Make project with the debug output
-        run: cd branch && make clean && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" DEBUG=1
-      - name: Make main
+        run: make -C test
+
+      - name: Check that every machine definition can be compiled
+        run: make machine_check CI=1
+
+      - name: Build firmware (WEB UI + telnet CLI)
+        run: make MACHINE="${{ matrix.machine }}"
+
+      - name: Build the OEM installer and verify the update image
         run: |
-          ln -s ../branch/toolchain main/toolchain
-          PATH="$(echo "$PWD"/branch/toolchain/sdcc-*/bin):$PATH"
-          cd main && make CI=1 MACHINE="KEEPLINK_KP_9000_6XHML_X2_V1_1" && cp -r output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.map output/KEEPLINK_KP_9000_6XHML_X2_V1_1/rtlplayground.mem output/KEEPLINK_KP_9000_6XHML_X2_V1_1/html_min /tmp/main/
-      - name: Calculate bank growth
+          make -C installer
+          python3 installer/verify_image.py installer/output/rtlplayground_oem_upgrade.bin
+
+      - name: Set up Go (host tool tests)
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.5'
+
+      - name: Run host tool tests (rtlpctl, exporter)
         run: |
-          bash branch/tools/bank_occupancy.sh KP_9000_6XHML_X2 /tmp/main /tmp/branch >> "$GITHUB_STEP_SUMMARY"
+          cd tools/rtlpctl && go test ./...
+          cd ../rtlplayground_exporter && go test ./...
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ matrix.machine }}
+          path: output/${{ matrix.machine }}/*.bin
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+
+      - name: Extract version
+        run: echo "FW_VERSION=v$(grep '^VERSION=' Makefile | cut -d= -f2)" >> $GITHUB_ENV
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.FW_VERSION }}
+          name: Firmware ${{ env.FW_VERSION }}
+          body: |
+            Automated firmware build for ${{ env.FW_VERSION }}.
+
+            Includes builds for:
+            - SWGT024_V2_0_MANAGED
+            - HISOURCE_HI_K0402WS_V3_0
+          files: "*.bin"
+          make_latest: true

@@ -435,11 +435,12 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
       </div>
 
       <div class="card">
-        <div class="scrollx"><table class="t" id="sfp-table">
+        <div class="scrollx"><table class="t" id="sfp-table" style="table-layout:fixed;width:100%">
+          <colgroup><col style="width:20%"><col style="width:26%"><col style="width:14%"><col></colgroup>
           <thead><tr>
             <th data-i18n="sfp_c_field">Field</th>
             <th data-i18n="sfp_c_value">Value</th>
-            <th data-i18n="sfp_c_off">Offset</th>
+            <th data-i18n="sfp_c_meaning">Meaning</th>
             <th data-i18n="sfp_c_hex">Hex</th>
           </tr></thead>
           <tbody></tbody>
@@ -459,6 +460,11 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
           <button class="ctl" id="sfp-save" data-i18n="sfp_save">Save backup</button>
           <button class="ctl" id="sfp-restore" data-i18n="sfp_restore">Restore backup</button>
           <span class="small mut" id="sfp-msg"></span>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="ctl" id="sfp-download" data-i18n="sfp_download">Download .bin</button>
+          <input type="file" id="sfp-file" accept=".bin,application/octet-stream" class="in" style="max-width:22em">
+          <button class="ctl" id="sfp-upload" data-i18n="sfp_upload">Write file to module</button>
         </div>
         <p class="small mut" style="margin-top:8px" data-i18n="sfp_note">Text fields are space padded to their fixed length. Editing a value updates the hex and vice versa. Writing recomputes both checksums. A backup is kept in flash and survives firmware updates.</p>
       </div>

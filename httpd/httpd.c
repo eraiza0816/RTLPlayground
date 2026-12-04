@@ -1262,6 +1262,7 @@ newdata:
 				send_sfp_eeprom(1);
 			} else if (is_word(q, "/sfp_eeprom2.json")) {
 				send_sfp_eeprom(2);
+
 			} else if (is_word(q, "/running-config")) {
 				/* No separate in-memory config yet: the CLI writes
 				 * changes back to flash, so the stored config is the

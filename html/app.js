@@ -52,7 +52,16 @@ var LANG = {
         sfp_title: "SFP EEPROM",
         sfp_c_field: "Field",
         sfp_c_value: "Value",
-        sfp_c_off: "Offset",
+        sfp_download: "Download .bin",
+        sfp_upload: "Write file to module",
+        sfp_upload_nofile: "Choose a .bin file first.",
+        sfp_upload_size: "Expected 128 bytes, got {n}.",
+        sfp_upload_q: "Write the file to the module?",
+        sfp_upload_d: "The 128 bytes of {f} replace module {s}'s static EEPROM. Checksums are recomputed. This cannot be undone except by restoring a backup.",
+        sfp_upload_writing: "Writing {n} commands to the module, please wait...",
+        sfp_uploaded: "Module written from the file",
+        sfp_uploadfail: "write failed:",
+        sfp_c_meaning: "Meaning",
         sfp_c_hex: "Hex",
         sfp_slot_note: "Module in port {p}. Text fields are space padded; hex is editable byte for byte.",
         sfp_renderfail: "cannot display the module:",
@@ -500,7 +509,16 @@ var LANG = {
         sfp_title: "SFP EEPROM",
         sfp_c_field: "項目",
         sfp_c_value: "値",
-        sfp_c_off: "位置",
+        sfp_download: ".bin をダウンロード",
+        sfp_upload: "ファイルをモジュールへ書き込む",
+        sfp_upload_nofile: "先に .bin ファイルを選択してください。",
+        sfp_upload_size: "128バイトが必要です（{n}バイト）。",
+        sfp_upload_q: "ファイルをモジュールへ書き込みますか？",
+        sfp_upload_d: "{f} の128バイトでモジュール {s} の静的EEPROMを置き換えます。チェックサムは再計算されます。退避から復元するまで元に戻せません。",
+        sfp_upload_writing: "モジュールへ {n} コマンド書き込み中です。お待ちください…",
+        sfp_uploaded: "ファイルからモジュールへ書き込みました",
+        sfp_uploadfail: "書き込み失敗:",
+        sfp_c_meaning: "意味",
         sfp_c_hex: "HEX",
         sfp_slot_note: "ポート {p} のモジュール。テキスト項目はスペース詰め、HEXはバイト単位で編集できます。",
         sfp_renderfail: "モジュールを表示できません:",
@@ -5763,6 +5781,75 @@ function sfpFieldText(f, b) {
     return sfpBytesHex(b, f.o, f.n);
 }
 
+/* Human readable meaning of a field, for the "Meaning" column. */
+var SFP_IDENT = ["unknown", "GBIC", "module soldered", "SFP/SFP+"];
+var SFP_CONN = {
+    0x00: "unknown", 0x01: "LC", 0x02: "SC", 0x06: "MU", 0x07: "MPO",
+    0x08: "RJ45", 0x0b: "optical pigtail", 0x21: "copper pigtail",
+    0x22: "RJ45 (no connector)"
+};
+var SFP_ENC = {
+    0x00: "unspecified", 0x01: "8B/10B", 0x02: "4B/5B", 0x03: "NRZ",
+    0x04: "Manchester", 0x05: "SONET scrambled", 0x06: "64B/66B"
+};
+
+function sfpName(tbl, v, unknown) {
+    return tbl[v] !== undefined ? tbl[v] : unknown;
+}
+
+/* Bytes 0x03-0x0a are transceiver code bit masks. */
+function sfpCompliance(b) {
+    var out = [],
+        b3 = b[0x03],
+        b5 = b[0x05],
+        b6 = b[0x06];
+    if (b3 & 0x80) out.push("10GBase-ER");
+    if (b3 & 0x40) out.push("10GBase-LRM");
+    if (b3 & 0x20) out.push("10GBase-LR");
+    if (b3 & 0x10) out.push("10GBase-SR");
+    if (b5 & 0x08) out.push("1000Base-T");
+    if (b5 & 0x04) out.push("1000Base-CX");
+    if (b5 & 0x02) out.push("1000Base-LX");
+    if (b5 & 0x01) out.push("1000Base-SX");
+    if (b6 & 0x80) out.push("100Base-FX");
+    if (b6 & 0x20) out.push("100Base-TX");
+    if (!out.length) out.push("-");
+    return out.join(", ");
+}
+
+function sfpDecode(f, b) {
+    var v = b[f.o];
+    switch (f.L) {
+    case "sfp_f_ident":
+        return SFP_IDENT[v] || "0x" + sfpH2(v);
+    case "sfp_f_conn":
+        return sfpName(SFP_CONN, v, "0x" + sfpH2(v));
+    case "sfp_f_enc":
+        return sfpName(SFP_ENC, v, "0x" + sfpH2(v));
+    case "sfp_f_codes":
+        return sfpCompliance(b);
+    case "sfp_f_br":
+        return (v * 100) + " Mbit/s";
+    case "sfp_f_smlen":
+    case "sfp_f_om2len":
+    case "sfp_f_om1len":
+    case "sfp_f_culen":
+        return v ? v + " m" : "-";
+    case "sfp_f_wl":
+        return (((b[f.o] << 8) | b[f.o + 1]) / 20) + " nm";
+    case "sfp_f_cc":
+        return "checksum byte";
+    case "sfp_f_vendor":
+    case "sfp_f_pn":
+    case "sfp_f_sn":
+    case "sfp_f_rev":
+    case "sfp_f_date":
+        return f.n + " chars";
+    default:
+        return "";
+    }
+}
+
 function sfpChecksums(b) {
     var base = 0,
         ext = 0,
@@ -5805,26 +5892,27 @@ function sfpRender(b) {
     tb.innerHTML = "";
     SFP_FIELDS.forEach(function(f) {
         var tr = tb.insertRow();
-        tr.insertCell().textContent = t(f.L);
+        var lb = tr.insertCell();
+        lb.innerHTML = esc(t(f.L)) + '<br><span class="small mut" style="font-family:monospace">0x' +
+            sfpH2(f.o) + (f.n > 1 ? "-0x" + sfpH2(f.o + f.n - 1) : "") + "</span>";
         var vtd = tr.insertCell();
         var v = h("input", {
             class: "in",
             value: sfpFieldText(f, b),
             maxlength: f.t === "str" ? f.n : f.n * 3,
             spellcheck: "false",
-            style: "min-width:16em"
+            style: "width:100%;box-sizing:border-box"
         });
         vtd.appendChild(v);
-        var otd = tr.insertCell();
-        otd.className = "num";
-        otd.style.fontFamily = "monospace";
-        otd.textContent = "0x" + sfpH2(f.o) + (f.n > 1 ? "-0x" + sfpH2(f.o + f.n - 1) : "");
+        var dtd = tr.insertCell();
+        dtd.className = "small mut";
+        dtd.textContent = sfpDecode(f, b);
         var htd = tr.insertCell();
         var hx = h("input", {
             class: "in",
             value: sfpBytesHex(b, f.o, f.n),
             spellcheck: "false",
-            style: "font-family:monospace;min-width:12em"
+            style: "width:100%;box-sizing:border-box;font-family:monospace;font-size:12px"
         });
         htd.appendChild(hx);
 
@@ -5834,6 +5922,7 @@ function sfpRender(b) {
                 SFP_BYTES[f.o + i] = (c >= 0x20 && c < 0x7f) ? c : 0x20;
             }
             hx.value = sfpBytesHex(SFP_BYTES, f.o, f.n);
+            dtd.textContent = sfpDecode(f, SFP_BYTES);
             sfpDirty();
         });
         hx.addEventListener("input", function() {
@@ -5846,6 +5935,7 @@ function sfpRender(b) {
             for (var i = 0; i < f.n; i++)
                 SFP_BYTES[f.o + i] = parseInt(s.substr(i * 2, 2), 16);
             v.value = sfpFieldText(f, SFP_BYTES);
+            dtd.textContent = sfpDecode(f, SFP_BYTES);
             sfpDirty();
         });
     });
@@ -6038,6 +6128,109 @@ function sfpFc2Eth() {
     });
 }
 
+/* Save the current (possibly edited) bytes as a 128-byte .bin.  Built in the
+ * browser: a binary HTTP response is fragile with this HTTP stack. */
+function sfpDownload() {
+    if (!SFP_BYTES) return;
+    var blob = new Blob([new Uint8Array(SFP_BYTES)], {
+            type: "application/octet-stream"
+        }),
+        a = document.createElement("a"),
+        url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = "sfp" + (SFP_SLOT + 1) + ".bin";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function() {
+        URL.revokeObjectURL(url);
+    }, 1000);
+}
+
+/* Upload a 128-byte .bin and write the bytes that differ from what is
+ * loaded.  Every write is one short /cmd request (a single long request
+ * stalls the network stack), spaced out and retried once, because the
+ * HTTP side cannot always accept back-to-back connections. */
+function sfpPostSlow(cmd) {
+    return api("/cmd", {
+        method: "POST",
+        body: cmd
+    }).then(function(r) {
+        if (r.ok) return r;
+        throw new Error((r.body || "").trim() || ("HTTP " + r.status));
+    }).catch(function() {
+        return new Promise(function(res) {
+            setTimeout(res, 150);
+        }).then(function() {
+            return api("/cmd", {
+                method: "POST",
+                body: cmd
+            });
+        }).then(function(r) {
+            if (!r.ok) throw new Error((r.body || "").trim() || ("HTTP " + r.status));
+            return r;
+        });
+    });
+}
+
+function sfpUpload() {
+    var input = $("sfp-file");
+    if (!input.files || !input.files.length) {
+        toast(t("sfp_upload_nofile"), "err");
+        return;
+    }
+    var file = input.files[0];
+    if (file.size !== 128) {
+        toast(t("sfp_upload_size", {
+            n: file.size
+        }), "err");
+        return;
+    }
+    confirmModal(t("sfp_upload_q"), t("sfp_upload_d", {
+        s: SFP_SLOT + 1,
+        f: file.name
+    }), function() {
+        var reader = new FileReader();
+        reader.onload = function() {
+            var bytes = new Uint8Array(reader.result),
+                orig = sfpToBytes(SFP_ORIG),
+                unlock = sfpUnlockCmd(),
+                list = [],
+                i;
+            if (!unlock) return;
+            for (i = 0; i < 128; i++)
+                if (bytes[i] !== orig[i])
+                    list.push("sfp " + (SFP_SLOT + 1) + " set " + sfpH2(i) + " " + sfpH2(bytes[i]));
+            if (!list.length) {
+                toast(t("sfp_nochange"));
+                return;
+            }
+            toast(t("sfp_upload_writing", {
+                n: list.length
+            }));
+            var p = sfpPostSlow(unlock);
+            list.forEach(function(c) {
+                p = p.then(function() {
+                    return new Promise(function(res) {
+                        setTimeout(res, 40);
+                    });
+                }).then(function() {
+                    return sfpPostSlow(c);
+                });
+            });
+            p.then(function() {
+                return sfpPostSlow("sfp " + (SFP_SLOT + 1) + " ccfix");
+            }).then(function() {
+                toast(t("sfp_uploaded"), "ok");
+                return sfpLoad();
+            }).catch(function(e) {
+                toast(t("sfp_uploadfail") + " " + (e.message || e), "err");
+            });
+        };
+        reader.readAsArrayBuffer(file);
+    });
+}
+
 function sfpSimple(cmd, doneMsg) {
     return postCmd(cmd, true).then(function() {
         if (doneMsg) toast(doneMsg, "ok");
@@ -6049,6 +6242,8 @@ tabHooks.sfp = {
     enter: function() {
         sfpProbe();
         $("sfp-write").onclick = sfpWrite;
+        $("sfp-download").onclick = sfpDownload;
+        $("sfp-upload").onclick = sfpUpload;
         $("sfp-fc2eth").onclick = sfpFc2Eth;
         $("sfp-ccfix").onclick = function() {
             sfpSimple("sfp " + (SFP_SLOT + 1) + " ccfix");

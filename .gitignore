@@ -19,3 +19,5 @@ build/
 # local test tooling
 tools/webuitest/node_modules/
 tools/__pycache__/
+
+新機能追加検証

@@ -271,10 +271,16 @@ static void igmp_learn(void)
 	entry.vlan = 1; //TODO: Get this out of the packet and compare with VLAN table!
 	entry_to_ipmc();
 #endif
-	// Wait for any pending Table operations to end
-	do {
-		reg_read_m(RTL837X_TBL_CTRL);
-	} while (sfr_data[3] & 1);
+	// Wait for any pending Table operations to end.  Bounded: a stuck
+	// table operation must not lock the whole main loop.
+	{
+		__xdata uint16_t tbl_guard = 0;
+		do {
+			reg_read_m(RTL837X_TBL_CTRL);
+			if (++tbl_guard == 0)
+				break;
+		} while (sfr_data[3] & 1);
+	}
 
 	reg_read_m(RTL837x_TBL_DATA_0);
 #ifdef DEBUG

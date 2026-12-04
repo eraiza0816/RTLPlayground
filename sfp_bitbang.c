@@ -166,15 +166,21 @@ uint8_t sfp_save_backup(uint8_t slot) __reentrant
 uint8_t sfp_restore_backup(uint8_t slot) __reentrant
 {
 	uint16_t i;
+
 	flash_region.addr = SFP_EEPROM_BACKUP + (uint32_t)slot * 256;
 	flash_region.len = 256;
 	flash_read_bulk(flash_buf);
-	for (i = 0; i < 256; i++) {
-		if (sfp_write_reg(slot, i, flash_buf[i]))
+	for (i = 0; i < 256; i++)
+		sfp_write_reg(slot, i, flash_buf[i]);
+	/* The module needs a moment after a full-page write, and some bytes
+	 * (identifier, diagnostics) accept no write at all: judge by what the
+	 * EEPROM holds afterwards, not by the per-byte write results. */
+	delay(10);
+	i = (uint8_t)(sfp_fix_checksum(slot) ? 1 : 0);
+	for (uint16_t i2 = 0; i2 < 256; i2++)
+		if (sfp_rreg(slot, i2) != flash_buf[i2])
 			return 1;
-	}
-	delay(2);
-	return sfp_fix_checksum(slot);
+	return i;
 }
 
 uint8_t sfp_bulk_write(uint8_t slot) __reentrant

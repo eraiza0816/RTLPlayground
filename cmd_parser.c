@@ -79,19 +79,27 @@ __xdata	char save_cmd;
 __xdata char cfg_log[CFG_LOG_SIZE];
 __xdata uint16_t cfg_log_len;
 
-/* First words of the commands that belong in the stored configuration. */
+/* First words of the commands that belong in the stored configuration.
+ * Compared as a prefix: strcmp() here wants the whole line to match. */
+static __code char * __code cfg_cmd_names[] = {
+	"ip", "gw", "netmask", "hostname", "passwd", "preshared_key", "psk",
+	"telnet", "syslog", "dns", "ntp", "session", "vlan", "pvid", "mtu",
+	"port", "lag", "laghash", "mirror", "isolate", "ingress", "eee",
+	"storm", "stp", "igmp", "lldp", "acl", "qos", "led", "bw", 0
+};
+
 static uint8_t cmd_is_config(void)
 {
-	static __code char * __code names[] = {
-		"ip", "gw", "netmask", "hostname", "passwd", "preshared_key", "psk",
-		"telnet", "syslog", "dns", "ntp", "session", "vlan", "pvid", "mtu",
-		"port", "lag", "laghash", "mirror", "isolate", "ingress", "eee",
-		"storm", "stp", "igmp", "lldp", "acl", "qos", "led", "bw"
-	};
-	uint8_t i;
-	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-		if (!strcmp(cmd_buffer, (__code const uint8_t *)names[i]))
+	uint8_t i, j;
+	for (i = 0; cfg_cmd_names[i]; i++) {
+		for (j = 0; cfg_cmd_names[i][j]; j++)
+			if (cmd_buffer[j] != cfg_cmd_names[i][j])
+				break;
+		if (!cfg_cmd_names[i][j]
+		    && (cmd_buffer[j] == ' ' || cmd_buffer[j] == NUL
+			|| cmd_buffer[j] == '\r' || cmd_buffer[j] == '\n'))
 			return 1;
+	}
 	return 0;
 }
 

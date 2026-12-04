@@ -80,13 +80,15 @@ static uint8_t cfg_tok(const __xdata char **p, __xdata char *tok)
 	return 1;
 }
 
+static __code char * __code cfg_indexed_names[] = {
+	"vlan", "pvid", "mtu", "lag", "isolate", "storm", "port", 0
+};
+
 static uint8_t cfg_indexed(const __xdata char *w)
 {
-	static __code char * __code names[] = {
-		"vlan", "pvid", "mtu", "lag", "isolate", "storm", "port"
-	};
-	for (cfg_i8 = 0; cfg_i8 < sizeof(names) / sizeof(names[0]); cfg_i8++)
-		if (strcmp((__xdata const uint8_t *)w, (__code const uint8_t *)names[cfg_i8]))
+	for (cfg_i8 = 0; cfg_indexed_names[cfg_i8]; cfg_i8++)
+		if (!strcmp((__xdata const uint8_t *)w,
+			    (__code const uint8_t *)cfg_indexed_names[cfg_i8]))
 			return 1;
 	return 0;
 }

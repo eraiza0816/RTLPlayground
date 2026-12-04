@@ -2114,6 +2114,40 @@ err:
 	cmd_error("usage: storm [<port> bcast|mcast|ucast|umcast <rate> pps|kbps|off]\n");
 }
 
+void parse_preshared_key(void) __reentrant
+{
+	uint8_t i, j, c, hi, lo;
+
+	if (cmd_words_len < 2) {
+		for (i = 0; i < 32; i++)
+			preshared_key[i] = 0;
+		print_string("Pre-shared key cleared\n");
+		return;
+	}
+	i = cmd_words_b[1];
+	for (j = 0; j < 32; j++) {
+		hi = 0xff;
+		lo = 0xff;
+		c = cmd_buffer[i++];
+		if (c >= '0' && c <= '9')
+			hi = c - '0';
+		else if (c >= 'a' && c <= 'f')
+			hi = c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F')
+			hi = c - 'A' + 10;
+		c = cmd_buffer[i++];
+		if (c >= '0' && c <= '9')
+			lo = c - '0';
+		else if (c >= 'a' && c <= 'f')
+			lo = c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F')
+			lo = c - 'A' + 10;
+		/* The client validates the hex; bad characters become 0xff. */
+		preshared_key[j] = (hi << 4) | lo;
+	}
+	print_string("Pre-shared key set\n");
+}
+
 void parse_syslog(void)
 {
 	if (cmd_words_len < 2) // no argument -> print status
@@ -2360,6 +2394,8 @@ void cmd_parser(void) __banked
 			} else {
 				cmd_error("Usage: telnet [on|off]\n");
 			}
+		} else if (cmd_compare(0, "preshared_key") || cmd_compare(0, "psk")) {
+			parse_preshared_key();
 		} else if (cmd_compare(0, "syslog")) {
 			parse_syslog();
 		} else if (cmd_compare(0, "dns")) {

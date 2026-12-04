@@ -164,6 +164,9 @@ volatile __bit tx_buf_empty;
  * is called before flash_init(), and a __banked call from there would fetch
  * code from another bank before the flash controller is ready. */
 __xdata uint8_t telnet_enabled = 1;
+
+/* AEAD pre-shared key; zero = disabled.  Set by "preshared_key <hex>". */
+__xdata uint8_t preshared_key[32];
 __xdata uint8_t telnet_active;
 
 
@@ -1826,6 +1829,7 @@ void main(void)
 
 	early_boot_handle_button();
 
+	memset(preshared_key, 0, 32);
 	execute_config();
 	// After the config so the entry lands in the final management VLAN
 	port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, false);

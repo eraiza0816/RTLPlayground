@@ -1,106 +1,93 @@
-#include "rtl837x_common.h"
+#pragma codeseg BANK4
+
+#include <stdint.h>
 #include "chacha.h"
 
-#pragma codeseg BANK4
-#pragma constseg BANK4
+#define ROTL32(v, n) (((v) << (n)) | ((v) >> (32 - (n))))
 
-void chacha_20(void);
-void chacha_update(void);
-void chacha_count(void);
-
-// generate a block of ChaCha20 keystream as per RFC7539
-
-
-__xdata struct chacha20_t __at(0xbf00) chacha20;
-
-#ifdef CHACHA20_TEST
-__xdata uint8_t plaintext[256];
-__xdata uint8_t cyphertext[256];
-#endif
-
-#ifdef DEBUG
-void chacha20_print_block(void)
+static void quarter_round(__xdata uint32_t *a, __xdata uint32_t *b,
+                           __xdata uint32_t *c, __xdata uint32_t *d) __reentrant
 {
-        for (uint8_t i=0; i < 64; i++) {
-            print_byte(*(uint8_t * __xdata)(chacha20.wstate + i));
-	    if (i%4 == 3)
-		    write_char(' ');
-        }
+    *a += *b; *d ^= *a; *d = ROTL32(*d, 16);
+    *c += *d; *b ^= *c; *b = ROTL32(*b, 12);
+    *a += *b; *d ^= *a; *d = ROTL32(*d, 8);
+    *c += *d; *b ^= *c; *b = ROTL32(*b, 7);
+}
+
+static __xdata uint32_t chacha_s_block[16];
+
+static void chacha20_block(__xdata struct chacha20_t *ctx, __xdata uint32_t *keystream) __reentrant
+{
+    uint8_t i;
+    __xdata uint32_t *state = (__xdata uint32_t *)ctx->wstate;
+
+    chacha_s_block[0] = 0x61707865; chacha_s_block[1] = 0x3320646e;
+    chacha_s_block[2] = 0x79622d32; chacha_s_block[3] = 0x6b206574;
+    for (i = 0; i < 8; i++)
+        chacha_s_block[4+i] = ((uint32_t)ctx->key[i*4+3] << 24) | ((uint32_t)ctx->key[i*4+2] << 16)
+               | ((uint32_t)ctx->key[i*4+1] << 8) | ctx->key[i*4];
+    chacha_s_block[12] = ctx->cnt;
+    for (i = 0; i < 3; i++)
+        chacha_s_block[13+i] = ((uint32_t)ctx->nonce[i*4+3] << 24) | ((uint32_t)ctx->nonce[i*4+2] << 16)
+                | ((uint32_t)ctx->nonce[i*4+1] << 8) | ctx->nonce[i*4];
+
+    for (i = 0; i < 16; i++)
+        state[i] = chacha_s_block[i];
+
+    for (i = 0; i < 10; i++) {
+        quarter_round(&state[0], &state[4], &state[8], &state[12]);
+        quarter_round(&state[1], &state[5], &state[9], &state[13]);
+        quarter_round(&state[2], &state[6], &state[10], &state[14]);
+        quarter_round(&state[3], &state[7], &state[11], &state[15]);
+        quarter_round(&state[0], &state[5], &state[10], &state[15]);
+        quarter_round(&state[1], &state[6], &state[11], &state[12]);
+        quarter_round(&state[2], &state[7], &state[8], &state[13]);
+        quarter_round(&state[3], &state[4], &state[9], &state[14]);
+    }
+
+    for (i = 0; i < 16; i++)
+        keystream[i] = state[i] + chacha_s_block[i];
+}
+
+/* chacha20_init / chacha20_set_counter are used only by the host-side
+ * test vectors (tools/aead_test.c, RFC 7539 section 2.4.2); the firmware
+ * AEAD inlines the equivalent setup (crypto/aead.c) to keep the code and
+ * the IRAM footprint small.  Compile them only for the host test. */
+#ifndef NO_CHACHA_HELPERS
+void chacha20_init(__xdata struct chacha20_t *ctx,
+                   __xdata uint8_t *key, uint16_t key_len,
+                   __xdata uint8_t *nonce, uint16_t nonce_len) __reentrant
+{
+    uint8_t i;
+    for (i = 0; i < 32 && i < key_len; i++)
+        ctx->key[i] = key[i];
+    ctx->cnt = 0;
+    for (i = 0; i < 12 && i < nonce_len; i++)
+        ctx->nonce[i] = nonce[i];
+}
+
+void chacha20_set_counter(__xdata struct chacha20_t *ctx, uint32_t counter) __reentrant
+{
+    ctx->cnt = counter;
 }
 #endif
 
-void chacha20_encrypt(void) __banked
+static __xdata uint32_t chacha_keystream[16];
+
+void chacha20_encrypt(__xdata struct chacha20_t *ctx) __reentrant
 {
-	__xdata uint8_t *p = chacha20.plaintext;
+    __xdata uint8_t *p = ctx->plaintext;
+    uint8_t i, j;
+    uint16_t remaining = ctx->length;
 
-	while (chacha20.length) {
-		register uint8_t i;
-		chacha_count();
-		memcpy(chacha20.wstate, chacha20.wstate + 64, 64);
-#ifdef DEBUG
-		chacha20_print_block(); write_char('\n');
-#endif
-		chacha_20();
-		chacha_update();
-#ifdef DEBUG
-		chacha20_print_block(); write_char('\n');
-#endif
-		for (i = 0; i < ((chacha20.length > 64) ? 64 : chacha20.length); i++)
-			*chacha20.cyphertext++ = *p++ ^ chacha20.wstate[i];
-		chacha20.length -= chacha20.length > 64 ? 64 : chacha20.length;
-#ifdef DEBUG
-		print_string("\n  round done\n");
-#endif
-	};
+    while (remaining) {
+        chacha20_block(ctx, chacha_keystream);
+        i = (remaining > 64) ? 64 : (uint8_t)remaining;
+        for (j = 0; j < i; j++)
+            ctx->cyphertext[j] = p[j] ^ ((uint8_t *)chacha_keystream)[j];
+        p += i;
+        ctx->cyphertext += i;
+        remaining -= i;
+        ctx->cnt++;
+    }
 }
-
-#ifdef CHACHA20_TEST
-// Test the example of RFC 7539 Section 2.4.2
-void chacha20_test(void) __banked
-{
-	__code uint8_t chacha_c[16] =
-		{ 0x61, 0x70, 0x78, 0x65,  0x33, 0x20, 0x64, 0x6e,
-		  0x79, 0x62, 0x2d, 0x32,  0x6b, 0x20, 0x65, 0x74 };
-
-	__code uint8_t key[32] =
-		{ 0x03, 0x02, 0x01, 0x00,  0x07, 0x06, 0x05, 0x04,
-		  0x0b, 0x0a, 0x09, 0x08,  0x0f, 0x0e, 0x0d, 0x0c,
-		  0x13, 0x12, 0x11, 0x10,  0x17, 0x16, 0x15, 0x14,
-		  0x1b, 0x1a, 0x19, 0x18,  0x1f, 0x1e, 0x1d, 0x1c };
-	
-	__code uint8_t nonce[12] = {
-		  0x00, 0x00, 0x00, 0x00,  0x4a, 0x00, 0x00, 0x00,
-		  0x00, 0x00, 0x00, 0x00 };
-
-	__code uint8_t sunscreen[] = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for " \
-				     "the future, sunscreen would be it.";
-
-/*
-	Ciphertext Sunscreen (from RFC 7539 Section 2.4.2):
-	000  6e 2e 35 9a 25 68 f9 80 41 ba 07 28 dd 0d 69 81  n.5.%h..A..(..i.
-	016  e9 7e 7a ec 1d 43 60 c2 0a 27 af cc fd 9f ae 0b  .~z..C`..'......
-	032  f9 1b 65 c5 52 47 33 ab 8f 59 3d ab cd 62 b3 57  ..e.RG3..Y=..b.W
-	048  16 39 d6 24 e6 51 52 ab 8f 53 0c 35 9f 08 61 d8  .9.$.QR..S.5..a.
-	064  07 ca 0d bf 50 0d 6a 61 56 a3 8e 08 8a 22 b6 5e  ....P.jaV....".^
-	080  52 bc 51 4d 16 cc f8 06 81 8c e9 1a b7 79 37 36  R.QM.........y76
-	096  5a f9 0b bf 74 a3 5b e6 b4 0b 8e ed f2 78 5e 42  Z...t.[......x^B
-	112  87 4d 
-*/
-	strcpy(plaintext, sunscreen);
-	memcpyc(chacha20.constant, chacha_c, 16);
-	memcpyc(chacha20.key, key, 32);
-	chacha20.cnt[0] = chacha20.cnt[1] = chacha20.cnt[2] = chacha20.cnt[3] = 0;
-	memcpyc(chacha20.nonce, nonce, 12);
-	chacha20.plaintext = plaintext;
-	chacha20.length = strlen_x(plaintext);
-	chacha20.cyphertext = cyphertext;
-
-	print_string("Encrypting...\n");
-	chacha20_encrypt();
-	print_string("Cypertext:\n");
-	uint16_t len = strlen_x(plaintext);
-	for (uint8_t i = 0; i < len; i++) {
-		print_byte(cyphertext[i]); write_char(' ');
-	}
-}
-#endif

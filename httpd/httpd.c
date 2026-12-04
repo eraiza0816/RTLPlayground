@@ -8,6 +8,7 @@
 #include "uip.h"
 #include "timer.h"
 #include "sessions.h"
+#include "crypto/aead.h"
 #include "html_data.h"
 
 // #define DEBUG
@@ -78,6 +79,12 @@ __xdata char passwd[21];
 // Up to four logins at once, see sessions.c
 __xdata uint8_t authenticated;
 __xdata uint32_t now;
+/* Failed logins and when the last one happened (seconds), for the lockout. */
+static __xdata uint8_t login_failures;
+static __xdata uint32_t login_now;
+/* /enc replay guard: the last accepted nonce. */
+static __xdata uint8_t enc_last_set;
+static __xdata uint8_t enc_last_nonce[AEAD_NONCE_LEN];
 
 #define TSTATE_NONE		0
 #define TSTATE_TX		1
@@ -632,18 +639,127 @@ static void run_cmd_body(__xdata uint8_t *body)
 }
 
 
-static void run_login_body(__xdata uint8_t *body)
+/* Random bytes for a response nonce, from the switch's random register. */
+void gen_random_raw(__xdata uint8_t *b, uint8_t bytes)
 {
-	if (strstart(body, "pwd=") && is_url_word_x(body + 4, passwd)) {
-		dbg_string("Password accepted!\n");
-		read_reg_timer(&now);
+	__xdata uint8_t i = 0;
+	while (bytes) {
+		if (!i)
+			get_random_32();
+		*b++ = sfr_data[i];
+		i = (i + 1) & 0x3;
+		bytes--;
+	}
+}
+
+static uint8_t login_hexval(uint8_t c)
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return 0xff;
+}
+
+static __code uint8_t login_challenge[13] = "RTLP-LOGIN-1"; /* 12 chars + NUL */
+
+/* enc=<hex(nonce[12] || ct || tag[16])>, plaintext is the challenge above. */
+static uint8_t login_psk(__xdata uint8_t *hexp)
+{
+	static __xdata uint8_t nonce[AEAD_NONCE_LEN];
+	static __xdata uint8_t enc[AEAD_NONCE_LEN + AEAD_TAG_LEN];
+	static __xdata uint8_t pt[AEAD_NONCE_LEN];
+	static __xdata uint8_t last_nonce[AEAD_NONCE_LEN];
+	static __xdata uint8_t last_set;
+	__xdata uint8_t i;
+	uint8_t hi, lo;
+
+	for (i = 0; i < AEAD_NONCE_LEN; i++) {
+		hi = login_hexval(hexp[i * 2]);
+		lo = login_hexval(hexp[i * 2 + 1]);
+		if (hi == 0xff || lo == 0xff)
+			return 0;
+		nonce[i] = (hi << 4) | lo;
+	}
+	if (last_set) {			/* replay guard */
+		for (i = 0; i < AEAD_NONCE_LEN; i++)
+			if (nonce[i] != last_nonce[i])
+				break;
+		if (i == AEAD_NONCE_LEN)
+			return 0;
+	}
+	for (i = 0; i < AEAD_NONCE_LEN + AEAD_TAG_LEN; i++) {
+		hi = login_hexval(hexp[AEAD_NONCE_LEN * 2 + i * 2]);
+		lo = login_hexval(hexp[AEAD_NONCE_LEN * 2 + i * 2 + 1]);
+		if (hi == 0xff || lo == 0xff)
+			return 0;
+		enc[i] = (hi << 4) | lo;
+	}
+	if (aead_decrypt(preshared_key, nonce, 0, 0, enc, AEAD_NONCE_LEN, pt,
+			 enc + AEAD_NONCE_LEN))
+		return 0;
+	for (i = 0; i < AEAD_NONCE_LEN; i++)
+		if (pt[i] != login_challenge[i])
+			return 0;
+	for (i = 0; i < AEAD_NONCE_LEN; i++)
+		last_nonce[i] = nonce[i];
+	last_set = 1;
+	return 1;
+}
+
+static void login_reply(uint8_t ok)
+{
+	if (ok) {
 		slen = strtox(outbuf, "HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: index.html\r\n" \
 				      "Set-Cookie: session=");
 		session_new();
 		slen += strtox(outbuf + slen, "; SameSite=Strict\r\n\r\n");
 	} else {
-		dbg_string("Password invalid!\n");
 		slen = strtox(outbuf, "HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: login.html\r\n\r\n");
+	}
+}
+
+static void run_login_body(__xdata uint8_t *body)
+{
+	__xdata uint8_t psk_set = 0;
+	__xdata uint8_t i;
+
+	read_reg_timer(&now);
+	if (login_failures >= 5) {
+		if (now - login_now < 30) {	/* seconds */
+			dbg_string("Login rate-limited\n");
+			login_reply(0);
+			return;
+		}
+		login_failures = 0;
+	}
+
+	for (i = 0; i < AEAD_KEY_LEN; i++)
+		psk_set |= preshared_key[i];
+
+	if (psk_set) {
+		/* A pre-shared key is configured: the password path is closed. */
+		if (strstart(body, "enc=") && login_psk(body + 4)) {
+			dbg_string("PSK login accepted\n");
+			login_failures = 0;
+			login_reply(1);
+		} else {
+			dbg_string("PSK mode: login rejected\n");
+			login_failures++;
+			read_reg_timer(&login_now);
+			login_reply(0);
+		}
+		return;
+	}
+
+	if (strstart(body, "pwd=") && is_url_word_x(body + 4, passwd)) {
+		dbg_string("Password accepted!\n");
+		login_failures = 0;
+		login_reply(1);
+	} else {
+		dbg_string("Password invalid!\n");
+		login_failures++;
+		read_reg_timer(&login_now);
+		login_reply(0);
 	}
 }
 
@@ -731,6 +847,81 @@ static uint16_t request_header_take(void)
 	return 0;
 }
 
+/* POST /enc: nonce[12] || ciphertext || tag[16] encrypted with the PSK.
+ * The plaintext is a CLI command; the reply is the same envelope around
+ * {"result":"ok"}.  Without a PSK the endpoint does not exist. */
+static __code uint8_t enc_ok_text[16] = "{\"result\":\"ok\"}";
+
+static void enc_reply_ok(void)
+{
+	static __xdata uint8_t resp_nonce[AEAD_NONCE_LEN];
+	static __xdata uint8_t resp_pt[16];
+	__xdata uint8_t i;
+
+	for (i = 0; i < 16; i++)
+		resp_pt[i] = enc_ok_text[i];
+	slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n");
+	gen_random_raw(resp_nonce, AEAD_NONCE_LEN);
+	for (i = 0; i < AEAD_NONCE_LEN; i++)
+		outbuf[slen++] = resp_nonce[i];
+	aead_encrypt(preshared_key, resp_nonce, 0, 0, resp_pt, 16,
+		     outbuf + slen, outbuf + slen + 16);
+	slen += 16 + AEAD_TAG_LEN;
+}
+
+static void handle_enc(__xdata uint8_t *body)
+{
+	__xdata uint16_t body_len;
+	__xdata uint16_t ct_len;
+	__xdata uint8_t psk_set = 0;
+	__xdata uint8_t i;
+
+	body_len = uip_len - (body - (__xdata uint8_t *)uip_appdata);
+	for (i = 0; i < AEAD_KEY_LEN; i++)
+		psk_set |= preshared_key[i];
+	if (!psk_set) {
+		send_unauthorized();
+		return;
+	}
+	if (body_len < AEAD_NONCE_LEN + AEAD_TAG_LEN + 1) {
+		send_bad_request();
+		return;
+	}
+	ct_len = body_len - AEAD_NONCE_LEN - AEAD_TAG_LEN;
+	if (ct_len > CMD_BUF_SIZE - 1) {
+		send_bad_request();
+		return;
+	}
+	if (aead_decrypt(preshared_key, body, 0, 0, body + AEAD_NONCE_LEN, ct_len,
+			 body + AEAD_NONCE_LEN, body + AEAD_NONCE_LEN + ct_len)) {
+		send_unauthorized();
+		return;
+	}
+	/* Replay protection: a nonce equal to the last accepted one is a
+	 * replayed frame.  Only advance it after a successful decrypt. */
+	if (enc_last_set) {
+		for (i = 0; i < AEAD_NONCE_LEN; i++)
+			if (body[i] != enc_last_nonce[i])
+				break;
+		if (i == AEAD_NONCE_LEN) {
+			send_unauthorized();
+			return;
+		}
+	}
+	for (i = 0; i < AEAD_NONCE_LEN; i++)
+		enc_last_nonce[i] = body[i];
+	enc_last_set = 1;
+
+	body[AEAD_NONCE_LEN + ct_len] = '\0';
+	execute_commands(body + AEAD_NONCE_LEN);
+	if (err_status != ERR_OK) {
+		send_bad_request();
+		return;
+	}
+	enc_reply_ok();
+}
+
+
 void handle_post(uint16_t body_off)
 {
 	__xdata struct httpd_state * __xdata s = &(uip_conn->appstate);
@@ -767,6 +958,10 @@ void handle_post(uint16_t body_off)
 
 		pre_acc = 0;
 		p = (__xdata uint8_t *)uip_appdata + body_off;
+		if (is_word(request_path, "enc")) {
+			handle_enc(p);
+			return;
+		}
 		if (is_word(request_path, "upload")) {
 			if (!authenticated) {
 				send_unauthorized();

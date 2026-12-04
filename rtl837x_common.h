@@ -208,6 +208,10 @@ bool strstart_x(__xdata const uint8_t *a, __xdata const uint8_t *b);
 void tcpip_output(void);
 uint8_t read_flash(uint8_t bank, __code const uint8_t *addr);
 void get_random_32(void);
+
+/* 32-byte pre-shared key for the AEAD login and the /enc channel.  All
+ * zeroes means "not configured". */
+extern __xdata uint8_t preshared_key[32];
 void read_reg_timer(__xdata uint32_t * tmr);
 bool gpio_pin_test(uint8_t pin);
 void set_sys_led_state(uint8_t state);

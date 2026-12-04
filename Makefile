@@ -1,4 +1,4 @@
-VERSION=0.2.27
+VERSION=0.2.28
 IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
@@ -175,7 +175,6 @@ create_build_dir: $(SDCC)
 	mkdir -p "$(BUILDDIR)/machine"
 	mkdir -p "$(BUILDDIR)/machine/pcb"
 	mkdir -p "$(BUILDDIR)/crypto"
-	mkdir -p "$(BUILDDIR)/telnetd"
 
 $(MACHINE_REGISTRY):
 	@echo "ERROR: machine registry is missing (expected $(MACHINE_REGISTRY))." >&2
@@ -258,7 +257,6 @@ SRCS += acl_qos_cli.c
 SRCS += cmd_commit.c
 SRCS += ping.c
 SRCS += lldp_neighbor.c
-SRCS += telnetd/telnetd.c
 SRCS += \
 	uip/uip.c \
 	uip/uiplib.c \

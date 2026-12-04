@@ -1,7 +1,7 @@
 /*
  * stubs_httpd.c — symbols httpd.c references that the tx test does not
- * exercise: the page builders live in page_impl.c, AEAD in crypto/, and
- * telnet in telnetd/.  Plain no-ops keep the test link small.
+ * exercise: the page builders live in page_impl.c and AEAD in crypto/.
+ * Plain no-ops keep the test link small.
  */
 #include "sdcc_shim.h"
 #include <stdint.h>
@@ -39,4 +39,3 @@ uint8_t aead_decrypt(__xdata uint8_t *key, __xdata uint8_t *nonce,
 	return 1;
 }
 
-void telnetd_appcall(void) __banked {}

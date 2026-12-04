@@ -29,7 +29,6 @@
 #include "ntp.h"
 #include "uip/uip.h"
 #include "ping.h"
-#include "telnetd/telnetd.h"
 #include "version.h"
 
 #include "machine.h"
@@ -86,7 +85,7 @@ __xdata uint16_t cfg_log_len;
  * Compared as a prefix: strcmp() here wants the whole line to match. */
 static __code char * __code cfg_cmd_names[] = {
 	"ip", "gw", "netmask", "hostname", "passwd", "preshared_key", "psk",
-	"telnet", "syslog", "dns", "ntp", "session", "vlan", "pvid", "mtu",
+	"syslog", "dns", "ntp", "session", "vlan", "pvid", "mtu",
 	"port", "lag", "laghash", "mirror", "isolate", "ingress", "eee",
 	"storm", "stp", "igmp", "lldp", "acl", "qos", "led", "bw", 0
 };
@@ -2425,19 +2424,6 @@ void cmd_parser(void) __banked
 			parse_port();
 		} else if (cmd_compare(0, "mtu")) {
 			parse_mtu();
-		} else if (cmd_compare(0, "telnet")) {
-			if (cmd_words_len < 2) {
-				print_string("telnet is ");
-				print_string(telnet_enabled ? "on\n" : "off\n");
-			} else if (cmd_compare(1, "on")) {
-				telnet_enabled = 1;
-				print_string("telnet on\n");
-			} else if (cmd_compare(1, "off")) {
-				telnet_enabled = 0;
-				print_string("telnet off\n");
-			} else {
-				cmd_error("Usage: telnet [on|off]\n");
-			}
 		} else if (cmd_compare(0, "commit")) {
 			parse_commit();
 		} else if (cmd_compare(0, "show")) {

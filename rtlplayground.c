@@ -29,7 +29,6 @@
 #include "uip/uipopt.h"
 #include "uip/uip.h"
 #include "uip/uip_arp.h"
-#include "telnetd/telnetd.h"
 #include "uip/uip-split.h"
 #include "machine.h"
 #include "phy.h"
@@ -163,15 +162,8 @@ __xdata bool button_last;
 __xdata uint8_t button_sec_counter_last;
 volatile __bit tx_buf_empty;
 
-/* Telnet console (telnetd/), enabled until "telnet off".
- * telnet_active stays 0 until telnetd_init() has run: write_char_no_syslog()
- * is called before flash_init(), and a __banked call from there would fetch
- * code from another bank before the flash controller is ready. */
-__xdata uint8_t telnet_enabled = 1;
-
 /* AEAD pre-shared key; zero = disabled.  Set by "preshared_key <hex>". */
 __xdata uint8_t preshared_key[32];
-__xdata uint8_t telnet_active;
 
 
 struct eth_in {
@@ -280,12 +272,6 @@ void write_char_no_syslog(char c)
 	tx_buf_empty = 0;
 	SBUF = c;
 
-	/* Mirror the console output to logged-in telnet clients. */
-	if (telnet_active && telnet_enabled && telnet_is_connected() && telnet_echo_enabled()) {
-		if (c == '\n')
-			telnet_tx_enqueue('\r');
-		telnet_tx_enqueue(c);
-	}
 }
 
 void write_char(char c)
@@ -1848,8 +1834,6 @@ void main(void)
 	uip_init();
 	uip_arp_init();
 	httpd_init();
-	telnetd_init();
-	telnet_active = 1;
 	lldp_init();
 	lldp_neighbor_init();
 

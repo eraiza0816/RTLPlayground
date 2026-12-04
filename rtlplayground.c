@@ -93,6 +93,10 @@ __code const uint8_t netmask[] = { 255, 255, 255, 0};
 __xdata struct uip_eth_addr uip_ethaddr;
 
 volatile __xdata uint32_t ticks;
+/* Seconds since boot.  RTL837X_REG_SEC_COUNTER does not count (and drops
+ * writes) on some boards, so keep it in software: the 1 Hz timer below is
+ * the only place that advances it. */
+__xdata uint32_t service_seconds;
 __xdata uint8_t arp_age_secs;
 extern __xdata struct dhcp_state dhcp_state;
 
@@ -1236,6 +1240,7 @@ static void handle_tick(void)
 {
 	if (timer_expired(&second)) {
 		timer_reset(&second);
+		service_seconds++;
 		reg_read_m(RTL837X_REG_SEC_COUNTER);
 		uint8_t v = sfr_data[3];
 #ifdef DEBUG

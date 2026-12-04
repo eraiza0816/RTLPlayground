@@ -243,7 +243,16 @@ void send_basic_info(void)
 	str_code_to_html("\"," JSONQUOTE("build_date") ":\"");
 	str_code_to_html(BUILD_DATE);
 	str_code_to_html("\"," JSONQUOTE("uptime") ":\"0x");
-	reg_to_html_long(RTL837X_REG_SEC_COUNTER);
+	{
+		/* Software seconds counter: the hardware register stays 0 on
+		 * boards where it does not count. */
+		extern __xdata uint32_t service_seconds;
+		uint32_t up = service_seconds;
+		byte_to_html(up >> 24);
+		byte_to_html(up >> 16);
+		byte_to_html(up >> 8);
+		byte_to_html(up);
+	}
 	str_code_to_html("\"," JSONQUOTE("hw_ver") ":\"");
 	str_code_to_html(machine.machine_name);
 	str_code_to_html("\"," JSONQUOTE("pcb_ver") ":\"");

@@ -1417,15 +1417,18 @@ void parse_sfp(void)
 	int8_t sds = port_to_sds(port);
 	if (sds >= 0 && machine.sds_settings[sds].usage == SDS_SFP) {
 		slot = (uint8_t)sds;
-	} else if (port >= 1 && port <= 2
-		   && machine.sds_settings[port - 1].usage == SDS_SFP) {
-		/* The fork's CLI numbered SFP slots 1..2, and rtlpctl still
-		 * validates that spelling.  Accept it when the number is not an
-		 * SFP port on this board. */
-		slot = port - 1;
 	} else {
-		cmd_error("This is not SFP port\n");
-		return;
+		/* The fork's CLI numbered SFP slots 1..2 and rtlpctl still
+		 * validates that spelling.  "port" is the logical port here, so
+		 * map back to the front-panel number the user typed. */
+		uint8_t phys = machine.log_to_phys_port[port];
+		if (phys >= 1 && phys <= 2
+		    && machine.sds_settings[phys - 1].usage == SDS_SFP)
+			slot = phys - 1;
+		else {
+			cmd_error("This is not SFP port\n");
+			return;
+		}
 	}
 	if (cmd_compare(2, "10g")) {
 		print_string(" 10G\n");

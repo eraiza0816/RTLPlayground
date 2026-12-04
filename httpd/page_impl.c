@@ -694,6 +694,39 @@ void send_lldp(void)
 			char_to_html(',');
 	}
 	char_to_html(']');
+
+	/* Neighbours learned from incoming LLDPDUs (lldp_neighbor.c). */
+	str_code_to_html("," JSONQUOTE("neighbors") ":[");
+	{
+		__xdata uint8_t n = 0;
+		__xdata uint8_t j;
+		__xdata uint8_t first = 1;
+		while (lldp_neighbor_get(n)) {
+			if (slen + 90 > TCP_OUTBUF_SIZE)
+				break;
+			if (!first)
+				char_to_html(',');
+			first = 0;
+			char_to_html('{');
+			str_code_to_html(JSONQUOTE("port") ":");
+			itoa_html(lldp_json.port);
+			str_code_to_html("," JSONQUOTE("chassis") ":\"");
+			for (j = 0; j < 6; j++) {
+				if (j)
+					char_to_html(':');
+				byte_to_html(lldp_json.chassis[j]);
+			}
+			str_code_to_html("\"," JSONQUOTE("port_id") ":\"");
+			str_x_to_html(lldp_json.port_id);
+			str_code_to_html("\"," JSONQUOTE("sysname") ":\"");
+			str_x_to_html(lldp_json.sysname);
+			str_code_to_html("\"," JSONQUOTE("ttl") ":");
+			itoa_html(lldp_json.ttl);
+			char_to_html('}');
+			n++;
+		}
+	}
+	char_to_html(']');
 	char_to_html('}');
 }
 

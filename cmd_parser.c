@@ -2635,7 +2635,9 @@ void cmd_parser(void) __banked
 		} else if (cmd_compare(0, "session")) {
 			parse_session();
 		} else if (cmd_compare(0, "lldp")) {
-			if (cmd_compare(1, "on")) {
+			if (cmd_compare(1, "show")) {
+				lldp_show();
+			} else if (cmd_compare(1, "on")) {
 				print_string("LLDP enabled\n");
 				lldp_enabled = 1;
 				trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_TRAP);

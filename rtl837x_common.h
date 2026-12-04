@@ -170,6 +170,21 @@ void itoa_short(uint16_t v);
 void print_sfr_data(void);
 void print_phy_data(void);
 void print_cmd_prompt(void);
+
+/* LLDP neighbour table (lldp_neighbor.c, BANK3) */
+void lldp_neighbor_init(void) __banked;
+void lldp_neighbor_age(void) __banked;
+uint8_t lldp_rx(void) __banked;
+void lldp_show(void) __banked;
+struct lldp_json_view {
+	uint8_t port;
+	uint8_t chassis[6];
+	char port_id[16];
+	char sysname[16];
+	uint8_t ttl;
+};
+extern __xdata struct lldp_json_view lldp_json;
+uint8_t lldp_neighbor_get(__xdata uint8_t n) __banked;
 void print_phys_port(uint8_t port);
 void phy_write_mask(uint16_t phy_mask, uint8_t dev_id, uint16_t reg, uint16_t v);
 void phy_write(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t v);

@@ -1089,9 +1089,11 @@ void handle_rx(void)
 				}
 			}
 		} else {
+			if (!lldp_rx()) {
 #ifdef RXTXDBG
-			print_string("Unknown RX on port "); print_byte(rx_headers[3] & 0xf); write_char('\n');
+				print_string("Unknown RX on port "); print_byte(rx_headers[3] & 0xf); write_char('\n');
 #endif
+			}
 		}
 	}
 }
@@ -1274,6 +1276,7 @@ static void handle_tick(void)
 {
 	if (timer_expired(&second)) {
 		timer_reset(&second);
+		lldp_neighbor_age();
 		service_seconds++;
 		reg_read_m(RTL837X_REG_SEC_COUNTER);
 		uint8_t v = sfr_data[3];
@@ -1847,6 +1850,7 @@ void main(void)
 	telnetd_init();
 	telnet_active = 1;
 	lldp_init();
+	lldp_neighbor_init();
 
 	management_vlan = 1; // Default management VLAN is 1
 

@@ -255,6 +255,7 @@ SRCS += \
 SRCS += sfp_bitbang.c
 SRCS += cmd_commit.c
 SRCS += ping.c
+SRCS += lldp_neighbor.c
 SRCS += telnetd/telnetd.c
 SRCS += \
 	uip/uip.c \

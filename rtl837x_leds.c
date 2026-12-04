@@ -25,6 +25,16 @@ extern __code const struct machine machine;
 extern __xdata uint8_t sfr_data[4];
 
 
+/* Switch every chip-driven LED pad on or off with the master bit; the
+ * per-pad configuration from leds_setup() stays as it is. */
+void leds_set_enabled(uint8_t on) __banked
+{
+	if (on)
+		reg_bit_set(RTL837X_REG_LED_GLB_IO_EN, RTL837X_REG_LED_GLB_IO_EN_PAD_EN);
+	else
+		reg_bit_clear(RTL837X_REG_LED_GLB_IO_EN, RTL837X_REG_LED_GLB_IO_EN_PAD_EN);
+}
+
 void leds_setup(void) __banked
 {
 	print_string("leds_setup called\n");

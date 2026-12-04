@@ -28,6 +28,7 @@
 #include "dns.h"
 #include "ntp.h"
 #include "uip/uip.h"
+#include "ping.h"
 #include "telnetd/telnetd.h"
 #include "version.h"
 
@@ -2433,6 +2434,14 @@ void cmd_parser(void) __banked
 			parse_commit();
 		} else if (cmd_compare(0, "show")) {
 			parse_show();
+		} else if (cmd_compare(0, "ping")) {
+			if (cmd_words_len < 2) {
+				print_string("Usage: ping <ip>\n");
+			} else if (parse_ip(cmd_words_b[1])) {
+				ping_start();
+			} else {
+				print_string("Usage: ping <ip>\n");
+			}
 		} else if (cmd_compare(0, "preshared_key") || cmd_compare(0, "psk")) {
 			parse_preshared_key();
 		} else if (cmd_compare(0, "syslog")) {
@@ -2502,6 +2511,16 @@ void cmd_parser(void) __banked
 				port_l2_forget();
 			else
 				port_l2_learned();
+		} else if (cmd_compare(0, "led")) {
+			if (cmd_compare(1, "on")) {
+				leds_set_enabled(1);
+				print_string("LEDs enabled\n");
+			} else if (cmd_compare(1, "off")) {
+				leds_set_enabled(0);
+				print_string("LEDs disabled\n");
+			} else {
+				print_string("Usage: led on|off\n");
+			}
 		} else if (cmd_compare(0, "igmp")) {
 			if (cmd_compare(1, "on"))
 				igmp_enable();

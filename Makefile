@@ -254,6 +254,7 @@ SRCS += \
 	httpd/page_stp.c
 SRCS += sfp_bitbang.c
 SRCS += cmd_commit.c
+SRCS += ping.c
 SRCS += telnetd/telnetd.c
 SRCS += \
 	uip/uip.c \

@@ -31,6 +31,7 @@
 #include "machine.h"
 #include "phy.h"
 #include "syslog.h"
+#include "ping.h"
 #include "dns.h"
 #include "ntp.h"
 #include "timer.h"
@@ -1077,6 +1078,8 @@ void handle_rx(void)
 			}
 		} else if (ETH_IN->ether_type == HTONS(0x0800)) { // IPv4
 			if (!management_vlan || management_vlan == rx_packet_vlan) {
+				if (ping_rx())
+					continue;	/* echo reply consumed */
 				uip_arp_ipin();
 				uip_input();
 				if (uip_len) {
@@ -1331,6 +1334,7 @@ static void handle_tick(void)
 		lacp_timers();
 	health_phase(HEALTH_PH_STP);
 	lldp_tick();
+	ping_pump();
 	health_phase(HEALTH_PH_LLDP);
 	cabletest_tick();
 }

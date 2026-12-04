@@ -1441,6 +1441,50 @@ void stp_counters_clear(void) __banked __reentrant
 }
 
 
+/* "stp on" sets the ports to discarding for the auto-edge delay.  On the
+ * port that carries the management connection that drops the very TCP
+ * session the command came in on, so the client never sees the reply.
+ * Latch the request here, let the response go out, then apply it a
+ * moment later from the main loop. */
+static __xdata struct timer stp_defer_timer;
+static __xdata uint8_t stp_defer_pending;
+
+void stp_setup_defer(void) __banked
+{
+	stp_defer_pending = 1;
+	timer_set(&stp_defer_timer, SYS_TICK_HZ / 5);
+}
+
+void stp_setup_cancel(void) __banked
+{
+	stp_defer_pending = 0;
+}
+
+/* Same for a per-port admin change: "stp port N on" puts that port back
+ * into the listen period, which can drop the management link too. */
+static __xdata struct timer stp_port_timer;
+static __xdata uint8_t stp_port_pending;
+static __xdata uint8_t stp_port_pending_no;
+
+void stp_port_defer(uint8_t port) __banked
+{
+	stp_port_pending_no = port;
+	stp_port_pending = 1;
+	timer_set(&stp_port_timer, SYS_TICK_HZ / 5);
+}
+
+void stp_setup_poll(void) __banked
+{
+	if (stp_defer_pending && timer_expired(&stp_defer_timer)) {
+		stp_defer_pending = 0;
+		stp_setup();
+	}
+	if (stp_port_pending && timer_expired(&stp_port_timer)) {
+		stp_port_pending = 0;
+		stp_port_admin(stp_port_pending_no);
+	}
+}
+
 void stp_setup(void) __banked
 {
 	timer_set(&stp_step, STP_TICK_STEP);

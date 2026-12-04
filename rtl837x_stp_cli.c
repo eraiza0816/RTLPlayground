@@ -34,11 +34,14 @@ void stp_parse(void) __banked __reentrant
 	if (cmd_compare(1, "on")) {
 		print_string("STP enabled\n");
 		stp_enabled = 1;
-		stp_setup();
+		/* Apply it after this reply has gone out: the port goes
+		 * discarding for the auto-edge delay. */
+		stp_setup_defer();
 		return;
 	}
 	if (cmd_compare(1, "off")) {
 		print_string("STP disabled\n");
+		stp_setup_cancel();
 		stp_off();
 		stp_enabled = 0;
 		return;
@@ -80,16 +83,15 @@ void stp_parse(void) __banked __reentrant
 		if (cmd_compare(3, "on")) {
 			stp_pflags[port] |= STP_PF_ENABLED;
 			stp_pflags[port] &= ~STP_PF_TRIPPED;
-			if (stp_enabled) {	/* (re)join: listen first */
-				stp_port_admin(port);
-			}
+			if (stp_enabled)	/* (re)join: listen first */
+				stp_port_defer(port);
 		} else if (cmd_compare(3, "mcheck")) {
 			if (stp_enabled)
 				stp_port_mcheck(port);
 		} else if (cmd_compare(3, "off")) {
 			stp_pflags[port] &= ~STP_PF_ENABLED;
 			if (stp_enabled)
-				stp_port_admin(port);	/* plain forwarding */
+				stp_port_defer(port);	/* plain forwarding */
 		} else if (cmd_compare(3, "edge")) {
 			/* Also drop the *operational* edge flag: it is what exempts the
 			 * port from topology changes and lets it skip the listen period,

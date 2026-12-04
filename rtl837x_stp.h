@@ -5,6 +5,10 @@
 #include "timer.h"
 void stp_in(void) __banked;
 void stp_setup(void) __banked;
+void stp_setup_defer(void) __banked;
+void stp_setup_cancel(void) __banked;
+void stp_setup_poll(void) __banked;
+void stp_port_defer(uint8_t port) __banked;
 void stp_timers(void) __banked;
 void stp_off(void) __banked;
 void stp_parse(void) __banked __reentrant;

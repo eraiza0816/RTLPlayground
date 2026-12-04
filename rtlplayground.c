@@ -1891,6 +1891,7 @@ void main(void)
 	health_stack_paint();
 	while (1) {
 		cmd_edit();
+		stp_setup_poll();
 		idle(); // Enter Idle mode until interrupt occurs
 	}
 }

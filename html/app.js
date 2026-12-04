@@ -86,7 +86,9 @@ var LANG = {
         sfp_f_sn: "Serial number",
         sfp_f_date: "Date code",
         sfp_f_other: "other bytes",
+        sfp_f_ccb: "CC_BASE (checksum)",
         sfp_f_cc: "CC_EXT (checksum)",
+        sfp_cc_auto: "computed automatically from the data",
         sfp_changed: "{n} byte(s) changed",
         sfp_raw: "Raw bytes (0x00-0x7F, read-only)",
         sfp_h: "vendor data of the module in the cage",
@@ -543,7 +545,9 @@ var LANG = {
         sfp_f_sn: "シリアル番号",
         sfp_f_date: "製造日",
         sfp_f_other: "その他のバイト",
+        sfp_f_ccb: "CC_BASE (チェックサム)",
         sfp_f_cc: "CC_EXT (チェックサム)",
+        sfp_cc_auto: "データから自動計算されます",
         sfp_changed: "{n} バイト変更",
         sfp_raw: "生データ (0x00-0x7F, 参照のみ)",
         sfp_h: "装着モジュールのベンダ情報",
@@ -5750,6 +5754,8 @@ var SFP_FIELDS = [{
     }, {
         o: 0x54, n: 8, t: "str", L: "sfp_f_date"
     }, {
+        o: 0x3F, n: 1, t: "hex", L: "sfp_f_ccb"
+    }, {
         o: 0x5F, n: 1, t: "hex", L: "sfp_f_cc"
     }];
 
@@ -5895,6 +5901,7 @@ function sfpRender(b) {
         var lb = tr.insertCell();
         lb.innerHTML = esc(t(f.L)) + '<br><span class="small mut" style="font-family:monospace">0x' +
             sfpH2(f.o) + (f.n > 1 ? "-0x" + sfpH2(f.o + f.n - 1) : "") + "</span>";
+        var isCalc = (f.o === 0x3F || f.o === 0x5F);
         var vtd = tr.insertCell();
         var v = h("input", {
             class: "in",
@@ -5903,6 +5910,11 @@ function sfpRender(b) {
             spellcheck: "false",
             style: "width:100%;box-sizing:border-box"
         });
+        if (isCalc) {
+            v.readOnly = true;
+            v.id = "sfp-cc-" + sfpH2(f.o);
+            v.title = t("sfp_cc_auto");
+        }
         vtd.appendChild(v);
         var dtd = tr.insertCell();
         dtd.className = "small mut";
@@ -5914,6 +5926,10 @@ function sfpRender(b) {
             spellcheck: "false",
             style: "width:100%;box-sizing:border-box;font-family:monospace;font-size:12px"
         });
+        if (isCalc) {
+            hx.readOnly = true;
+            hx.id = "sfp-cch-" + sfpH2(f.o);
+        }
         htd.appendChild(hx);
 
         v.addEventListener("input", function() {
@@ -5984,6 +6000,20 @@ function sfpDirty() {
         badges.innerHTML = "";
         return;
     }
+    /* The checksums always follow the data, so the CC rows are computed
+     * here and never need a manual step. */
+    var ccNow = sfpChecksums(SFP_BYTES);
+    SFP_BYTES[0x3F] = ccNow.base;
+    SFP_BYTES[0x5F] = ccNow.ext;
+    var ccIn = document.getElementById("sfp-cc-3f"),
+        ccEx = document.getElementById("sfp-cc-5f"),
+        ccInH = document.getElementById("sfp-cch-3f"),
+        ccExH = document.getElementById("sfp-cch-5f");
+    if (ccIn) ccIn.value = sfpH2(ccNow.base);
+    if (ccEx) ccEx.value = sfpH2(ccNow.ext);
+    if (ccInH) ccInH.value = sfpH2(ccNow.base);
+    if (ccExH) ccExH.value = sfpH2(ccNow.ext);
+
     var ch = sfpChangedList();
     msg.textContent = ch.length ? t("sfp_changed", {
         n: ch.length
@@ -6100,7 +6130,7 @@ function sfpWrite() {
         ch.forEach(function(c) {
             list.push("sfp " + (SFP_SLOT + 1) + " set " + sfpH2(c.reg) + " " + c.val);
         });
-        list.push("sfp " + (SFP_SLOT + 1) + " ccfix");
+        /* Each 'set' updates the checksums itself. */
         postCmds(list).then(function() {
             return sfpLoad();
         }).catch(function() {});
@@ -6237,8 +6267,6 @@ function sfpUpload() {
                 });
             });
             p.then(function() {
-                return sfpPostSlow("sfp " + (SFP_SLOT + 1) + " ccfix");
-            }).then(function() {
                 toast(t("sfp_uploaded"), "ok");
                 return sfpLoad();
             }).catch(function(e) {

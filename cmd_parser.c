@@ -1270,6 +1270,8 @@ static void sfp_cmd_patch(uint8_t slot)
 	sfp_calc_checksum(slot);
 	sfp_pw_pending = sfp_pw_ok == 2;
 	if (sfp_write_reg(slot, 0x3F, sfp_csum_base)) { print_string(" Checksum fix failed!\n"); return; }
+	sfp_pw_pending = sfp_pw_ok == 2;
+	if (sfp_write_reg(slot, 0x5F, sfp_csum_ext)) { print_string(" Checksum fix failed!\n"); return; }
 	print_string(" Patch OK\n");
 }
 
@@ -1474,8 +1476,17 @@ static void sfp_cmd_set(uint8_t slot)
 		print_string(" Write failed!\n");
 		return;
 	}
+	/* Keep the EEPROM consistent: the checksums always follow the data. */
+	sfp_calc_checksum(slot);
+	sfp_pw_pending = (sfp_pw_ok == 2);
+	if (sfp_csum_base != sfp_reg(slot, 0x3F))
+		sfp_write_reg(slot, 0x3F, sfp_csum_base);
+	sfp_pw_pending = (sfp_pw_ok == 2);
+	if (sfp_csum_ext != sfp_reg(slot, 0x5F))
+		sfp_write_reg(slot, 0x5F, sfp_csum_ext);
 	print_string(" OK: 0x"); print_byte(reg);
-	print_string(" = 0x"); print_byte(val); write_char('\n');
+	print_string(" = 0x"); print_byte(val);
+	print_string(" (checksums updated)\n");
 }
 
 static __code struct {

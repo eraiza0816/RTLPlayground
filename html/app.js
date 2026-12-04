@@ -6130,6 +6130,24 @@ function sfpFc2Eth() {
 
 /* Save the current (possibly edited) bytes as a 128-byte .bin.  Built in the
  * browser: a binary HTTP response is fragile with this HTTP stack. */
+/* File name for the image: <vendor>_<serial>.bin, so a folder of dumps says
+ * which module each one belongs to. */
+function sfpFileName() {
+    function field(o, n) {
+        var s = "";
+        for (var i = 0; i < n; i++) {
+            var c = SFP_BYTES[o + i];
+            s += (c >= 0x20 && c < 0x7f) ? String.fromCharCode(c) : "";
+        }
+        return s.trim().replace(/[^A-Za-z0-9._-]+/g, "_");
+    }
+    var vendor = field(0x14, 16),
+        sn = field(0x44, 16);
+    if (!vendor) vendor = "sfp" + (SFP_SLOT + 1);
+    if (!sn) sn = "nosn";
+    return vendor + "_" + sn + ".bin";
+}
+
 function sfpDownload() {
     if (!SFP_BYTES) return;
     var blob = new Blob([new Uint8Array(SFP_BYTES)], {
@@ -6138,7 +6156,7 @@ function sfpDownload() {
         a = document.createElement("a"),
         url = URL.createObjectURL(blob);
     a.href = url;
-    a.download = "sfp" + (SFP_SLOT + 1) + ".bin";
+    a.download = sfpFileName();
     document.body.appendChild(a);
     a.click();
     a.remove();

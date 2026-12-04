@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -592,18 +593,239 @@ func cmdCommit(client *Client, args []string, asJSON bool) error {
 	return sendConsoleCmd(client, "commit")
 }
 
-// cmdSfp covers the SFP feature family.  Sensitive operations (save,
-// restore, fix, patch, clone, checksum --fix, write) accept --pw <hex8>;
-// the token is validated but passed through to the firmware as-is.
+// cmdSfp covers the SFP feature family: list, read a module image, write a
+// modified image back, single-byte writes, checksum fixes and the FC to
+// Ethernet patch.  Everything else ("sfp 1 10g", "sfp 1 describe", ...) is
+// passed through to the console CLI.
 func cmdSfp(client *Client, args []string, asJSON bool) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: sfp [1|2] [1g|2g5|10g|100m|auto|describe|dump|save|restore|fix|patch|clone|checksum|write|bulk]")
+		return sfpList(client)
 	}
+
+	switch strings.ToLower(args[0]) {
+	case "read", "dump":
+		return sfpRead(client, args[1:], asJSON)
+	case "write":
+		return sfpWrite(client, args[1:])
+	case "set":
+		return sfpSet(client, args[1:])
+	case "ccfix", "fix", "patch", "save", "restore", "bulk":
+		return sfpConsole(client, args)
+	}
+
 	cmdText := "sfp " + strings.Join(args, " ")
 	if err := validateCmdText(cmdText); err != nil {
 		return err
 	}
 	return sendConsoleCmd(client, cmdText)
+}
+
+func sfpSlotArg(args []string) (int, error) {
+	if len(args) == 0 {
+		return 0, fmt.Errorf("usage: sfp <slot 1|2> ...")
+	}
+	n, err := strconv.Atoi(args[0])
+	if err != nil || n < 1 || n > 2 {
+		return 0, fmt.Errorf("invalid SFP slot %q (must be 1 or 2)", args[0])
+	}
+	return n, nil
+}
+
+func sfpGet(client *Client, slot int) (data string, port int, present bool, err error) {
+	raw, err := client.GetJSON(fmt.Sprintf("/sfp_eeprom%d.json", slot))
+	if err != nil {
+		return "", 0, false, err
+	}
+	m, ok := raw.(map[string]interface{})
+	if !ok {
+		return "", 0, false, fmt.Errorf("unexpected response format")
+	}
+	return fmtStr(m["data"]), int(fmtIntTo64(m["port"])), fmtIntTo64(m["present"]) != 0, nil
+}
+
+func sfpText(hex string, off, n int) string {
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		p := (off + i) * 2
+		if p+1 >= len(hex) {
+			break
+		}
+		v, _ := strconv.ParseUint(hex[p:p+2], 16, 8)
+		if v >= 0x20 && v < 0x7f {
+			b.WriteByte(byte(v))
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func sfpImageName(hex string, slot int) string {
+	clean := func(s, def string) string {
+		var b strings.Builder
+		for _, c := range s {
+			if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+				(c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' {
+				b.WriteRune(c)
+			} else {
+				b.WriteByte('_')
+			}
+		}
+		if b.Len() == 0 {
+			return def
+		}
+		return b.String()
+	}
+	return clean(sfpText(hex, 0x14, 16), fmt.Sprintf("sfp%d", slot)) + "_" +
+		clean(sfpText(hex, 0x44, 16), "nosn") + ".bin"
+}
+
+func sfpList(client *Client) error {
+	for slot := 1; slot <= 2; slot++ {
+		data, port, present, err := sfpGet(client, slot)
+		if err != nil {
+			return err
+		}
+		if !present || data == "" {
+			fmt.Printf("SFP %d (port %d): no module\n", slot, port)
+			continue
+		}
+		fmt.Printf("SFP %d (port %d): %s %s rev %s sn %s\n", slot, port,
+			sfpText(data, 0x14, 16), sfpText(data, 0x28, 16),
+			sfpText(data, 0x38, 2), sfpText(data, 0x44, 16))
+	}
+	return nil
+}
+
+func sfpRead(client *Client, args []string, asJSON bool) error {
+	slot, err := sfpSlotArg(args)
+	if err != nil {
+		return err
+	}
+	data, _, present, err := sfpGet(client, slot)
+	if err != nil {
+		return err
+	}
+	if !present || data == "" {
+		return fmt.Errorf("slot %d holds no module", slot)
+	}
+	if asJSON {
+		printJSON(map[string]interface{}{"slot": slot, "data": data})
+		return nil
+	}
+	name := sfpImageName(data, slot)
+	if len(args) >= 2 {
+		name = args[1]
+	}
+	raw := make([]byte, 0, 128)
+	for i := 0; i+1 < len(data); i += 2 {
+		v, err := strconv.ParseUint(data[i:i+2], 16, 8)
+		if err != nil {
+			return fmt.Errorf("bad data from the switch")
+		}
+		raw = append(raw, byte(v))
+	}
+	if err := os.WriteFile(name, raw, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("%s (%d bytes)\n", name, len(raw))
+	return nil
+}
+
+func sfpWrite(client *Client, args []string) error {
+	slot, err := sfpSlotArg(args)
+	if err != nil {
+		return err
+	}
+	if len(args) < 2 {
+		return fmt.Errorf("usage: sfp write <slot> <file.bin>")
+	}
+	img, err := os.ReadFile(args[1])
+	if err != nil {
+		return err
+	}
+	if len(img) != 128 {
+		return fmt.Errorf("%s: expected 128 bytes, got %d", args[1], len(img))
+	}
+	cur, _, present, err := sfpGet(client, slot)
+	if err != nil {
+		return err
+	}
+	if !present {
+		return fmt.Errorf("slot %d holds no module", slot)
+	}
+	if _, err := sfpRun(client, fmt.Sprintf("sfp %d nopw", slot)); err != nil {
+		return err
+	}
+	n := 0
+	for i := 0; i < 128; i++ {
+		want := fmt.Sprintf("%02x", img[i])
+		if i*2+1 < len(cur) && cur[i*2:i*2+2] == want {
+			continue
+		}
+		if _, err := sfpRun(client, fmt.Sprintf("sfp %d set %02x %s", slot, i, want)); err != nil {
+			return fmt.Errorf("byte 0x%02x: %w", i, err)
+		}
+		n++
+	}
+	if n == 0 {
+		fmt.Println("no changes")
+		return nil
+	}
+	if _, err := sfpRun(client, fmt.Sprintf("sfp %d ccfix", slot)); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %d byte(s)\n", n)
+	return nil
+}
+
+func sfpSet(client *Client, args []string) error {
+	slot, err := sfpSlotArg(args)
+	if err != nil {
+		return err
+	}
+	if len(args) < 3 {
+		return fmt.Errorf("usage: sfp set <slot> <reg> <hex>")
+	}
+	reg, err1 := strconv.ParseUint(args[1], 16, 8)
+	val, err2 := strconv.ParseUint(args[2], 16, 8)
+	if err1 != nil || err2 != nil {
+		return fmt.Errorf("register and value must be hex bytes")
+	}
+	if _, err := sfpRun(client, fmt.Sprintf("sfp %d nopw", slot)); err != nil {
+		return err
+	}
+	out, err := sfpRun(client, fmt.Sprintf("sfp %d set %02x %02x", slot, reg, val))
+	if err != nil {
+		return err
+	}
+	fmt.Print(out)
+	if !strings.HasSuffix(out, "\n") {
+		fmt.Println()
+	}
+	return nil
+}
+
+func sfpRun(client *Client, cmd string) (string, error) {
+	return client.PostText("/cmd", "text/plain", strings.NewReader(cmd))
+}
+
+func sfpConsole(client *Client, args []string) error {
+	slot, err := sfpSlotArg(args[1:])
+	if err != nil {
+		return err
+	}
+	sub := strings.ToLower(args[0])
+	if _, err := sfpRun(client, fmt.Sprintf("sfp %d nopw", slot)); err != nil {
+		return err
+	}
+	out, err := sfpRun(client, fmt.Sprintf("sfp %d %s", slot, sub))
+	if err != nil {
+		return err
+	}
+	fmt.Print(out)
+	if !strings.HasSuffix(out, "\n") {
+		fmt.Println()
+	}
+	return nil
 }
 
 // cmdPsk sets the device-side preshared key for the encrypted /enc

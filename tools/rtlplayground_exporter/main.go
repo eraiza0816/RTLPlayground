@@ -530,7 +530,10 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 
 	// SFP diagnostics from /sfp_diag.json
 	sfpDiag, err := fetchJSON[[]SfpDiagEntry](e, "/sfp_diag.json")
-	if err != nil && strings.Contains(err.Error(), "status 404") {
+	/* 404 over a session, or 400 over /enc when the path is unknown:
+	 * either way the endpoint is not there. */
+	if err != nil && (strings.Contains(err.Error(), "status 404") ||
+		strings.Contains(err.Error(), "status 400")) {
 		/* This firmware has no /sfp_diag.json, but /status.json carries the
 		 * same diagnostics for each SFP port. */
 		log.Printf("sfp diagnostics from /status.json (%v)", err)

@@ -664,6 +664,28 @@ static uint8_t login_hexval(uint8_t c)
 	return 0xff;
 }
 
+static uint8_t serve_json(__xdata char *q, __xdata struct httpd_state * __xdata s);
+static void enc_strip_header(void);
+
+/* send_* writes a full HTTP response; /enc carries only the document. */
+static void enc_strip_header(void)
+{
+	__xdata uint16_t i, body = 0;
+
+	for (i = 0; i + 3 < slen; i++) {
+		if (outbuf[i] == '\r' && outbuf[i + 1] == '\n'
+		    && outbuf[i + 2] == '\r' && outbuf[i + 3] == '\n') {
+			body = i + 4;
+			break;
+		}
+	}
+	if (!body)
+		return;
+	for (i = body; i < slen; i++)
+		outbuf[i - body] = outbuf[i];
+	slen -= body;
+}
+
 static __code uint8_t login_challenge[13] = "RTLP-LOGIN-1"; /* 12 chars + NUL */
 
 /* enc=<hex(nonce[12] || ct || tag[16])>, plaintext is the challenge above. */
@@ -862,6 +884,35 @@ static void enc_reply_ok(void)
 	slen += 16 + AEAD_TAG_LEN;
 }
 
+/* Encrypt an arbitrary plaintext (the /enc "api" reply).  The body sits
+ * at outbuf[0..len); move it behind the header and nonce, then seal it in
+ * place. */
+static void enc_reply(__xdata uint8_t *body, __xdata uint16_t len)
+{
+	static __xdata uint8_t resp_nonce[AEAD_NONCE_LEN];
+	static __xdata uint8_t scratch[TCP_OUTBUF_SIZE];
+	__xdata uint16_t hdr, i;
+
+	if (len > TCP_OUTBUF_SIZE) {
+		send_bad_request();
+		return;
+	}
+	for (i = 0; i < len; i++)
+		scratch[i] = body[i];
+	hdr = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n");
+	if (len > TCP_OUTBUF_SIZE - hdr - AEAD_NONCE_LEN - AEAD_TAG_LEN) {
+		send_bad_request();
+		return;
+	}
+	gen_random_raw(resp_nonce, AEAD_NONCE_LEN);
+	for (i = 0; i < AEAD_NONCE_LEN; i++)
+		outbuf[hdr + i] = resp_nonce[i];
+	aead_encrypt(preshared_key, resp_nonce, 0, 0, scratch, len,
+		     outbuf + hdr + AEAD_NONCE_LEN,
+		     outbuf + hdr + AEAD_NONCE_LEN + len);
+	slen = hdr + AEAD_NONCE_LEN + len + AEAD_TAG_LEN;
+}
+
 static void handle_enc(__xdata uint8_t *body)
 {
 	__xdata uint16_t body_len;
@@ -898,6 +949,19 @@ static void handle_enc(__xdata uint8_t *body)
 	}
 
 	body[AEAD_NONCE_LEN + ct_len] = '\0';
+	/* "api /path": answer a JSON endpoint over the authenticated
+	 * channel, exactly as a GET would. */
+	if (body[AEAD_NONCE_LEN] == 'a' && body[AEAD_NONCE_LEN + 1] == 'p'
+	    && body[AEAD_NONCE_LEN + 2] == 'i' && body[AEAD_NONCE_LEN + 3] == ' ') {
+		if (!serve_json((__xdata char *)body + AEAD_NONCE_LEN + 4,
+				&uip_conn->appstate)) {
+			send_bad_request();
+			return;
+		}
+		enc_strip_header();
+		enc_reply(outbuf, slen);
+		return;
+	}
 	execute_commands(body + AEAD_NONCE_LEN);
 	if (err_status != ERR_OK) {
 		send_bad_request();
@@ -1035,6 +1099,90 @@ static void tx_send(uint16_t len)
 	uip_send(outbuf + o_idx, len);
 }
 
+
+/* The JSON endpoints, shared by a plain GET and the encrypted
+ * "api <path>" command on /enc.  Returns 0 for an unknown path. */
+static uint8_t serve_json(__xdata char *q,
+			 __xdata struct httpd_state * __xdata s)
+{
+		if (!strcmp(q, "/ports.json")) {
+			send_ports();
+		} else if (!strcmp(q, "/traffic.json")) {
+			send_traffic();
+		} else if (!strcmp(q, "/information.json")) {
+			send_basic_info();
+		} else if (!strcmp(q, "/vlan.json")) {
+			parse_short(q + 15);
+			send_vlan(short_parsed);
+		} else if (is_word(q, "/counters.json")) {
+			uint8_t cport = q[20] - '0';
+			if (send_counters(cport))
+				send_bad_request();
+		} else if (is_word(q, "/eee.json")) {
+			send_eee();
+		} else if (is_word(q, "/bandwidth.json")) {
+			send_bandwidth();
+		} else if (is_word(q, "/status.json")) {
+			send_status();
+		} else if (is_word(q, "/ping.json")) {
+			send_ping();
+		} else if (is_word(q, "/arp.json")) {
+			send_arp();
+		} else if (is_word(q, "/storm-control.json")) {
+			send_storm();
+		} else if (is_word(q, "/qos.json")) {
+			send_qos();
+		} else if (is_word(q, "/acl.json")) {
+			send_acl();
+		} else if (is_word(q, "/mtu.json")) {
+			send_mtu();
+		} else if (is_word(q, "/sfp_eeprom1.json")) {
+			send_sfp_eeprom(1);
+		} else if (is_word(q, "/sfp_eeprom2.json")) {
+			send_sfp_eeprom(2);
+
+		} else if (is_word(q, "/running-config")) {
+			/* No separate in-memory config yet: the CLI writes
+			 * changes back to flash, so the stored config is the
+			 * running one. */
+			send_config();
+		} else if (is_word(q, "/storm.json")) {
+			send_storm();
+		} else if (is_word(q, "/l2.json")) {
+			parse_short(q + 13); // e.g.: /l2.json?idx=10
+			send_l2(short_parsed);
+		} else if (is_word(q, "/l2_del.json")) {
+			parse_short(q + 17);
+			l2_delete(short_parsed);
+		} else if (is_word(q, "/mirror.json")) {
+			send_mirror();
+		} else if (is_word(q, "/isolation.json")) {
+			send_isolation();
+		} else if (is_word(q, "/lag.json")) {
+			send_lag();
+		} else if (is_word(q, "/stp.json")) {
+			send_stp();
+		} else if (is_word(q, "/lldp.json")) {
+			send_lldp();
+		} else if (is_word(q, "/stpcnt.json")) {
+			send_stp_counters();
+		} else if (is_word(q, "/vlanlist.json")) {
+			send_vlanlist();
+		} else if (is_word(q, "/config")) {
+			send_config();
+		} else if (is_word(q, "/cmd_log")) {
+			send_cmd_log();
+		} else if (is_word(q, "/cmd_log_clear")) {
+			clear_command_history();
+			slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+		} else if (is_word(q, "/reset")) {
+			slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+			s->fw_reset_pending = 1;
+		} else {
+			return 0;
+		}
+	return 1;
+}
 
 void httpd_appcall(void)
 {
@@ -1209,82 +1357,8 @@ newdata:
 				goto do_send;
 			}
 			dbg_string("Not file entry\n");
-			if (!strcmp(q, "/ports.json")) {
-				send_ports();
-			} else if (!strcmp(q, "/traffic.json")) {
-				send_traffic();
-			} else if (!strcmp(q, "/information.json")) {
-				send_basic_info();
-			} else if (!strcmp(q, "/vlan.json")) {
-				parse_short(q + 15);
-				send_vlan(short_parsed);
-			} else if (is_word(q, "/counters.json")) {
-				uint8_t cport = q[20] - '0';
-				if (send_counters(cport))
-					send_bad_request();
-			} else if (is_word(q, "/eee.json")) {
-				send_eee();
-			} else if (is_word(q, "/bandwidth.json")) {
-				send_bandwidth();
-			} else if (is_word(q, "/status.json")) {
-				send_status();
-			} else if (is_word(q, "/ping.json")) {
-				send_ping();
-			} else if (is_word(q, "/arp.json")) {
-				send_arp();
-			} else if (is_word(q, "/storm-control.json")) {
-				send_storm();
-			} else if (is_word(q, "/qos.json")) {
-				send_qos();
-			} else if (is_word(q, "/acl.json")) {
-				send_acl();
-			} else if (is_word(q, "/mtu.json")) {
-				send_mtu();
-			} else if (is_word(q, "/sfp_eeprom1.json")) {
-				send_sfp_eeprom(1);
-			} else if (is_word(q, "/sfp_eeprom2.json")) {
-				send_sfp_eeprom(2);
-
-			} else if (is_word(q, "/running-config")) {
-				/* No separate in-memory config yet: the CLI writes
-				 * changes back to flash, so the stored config is the
-				 * running one. */
-				send_config();
-			} else if (is_word(q, "/storm.json")) {
-				send_storm();
-			} else if (is_word(q, "/l2.json")) {
-				parse_short(q + 13); // e.g.: /l2.json?idx=10
-				send_l2(short_parsed);
-			} else if (is_word(q, "/l2_del.json")) {
-				parse_short(q + 17);
-				l2_delete(short_parsed);
-			} else if (is_word(q, "/mirror.json")) {
-				send_mirror();
-			} else if (is_word(q, "/isolation.json")) {
-				send_isolation();
-			} else if (is_word(q, "/lag.json")) {
-				send_lag();
-			} else if (is_word(q, "/stp.json")) {
-				send_stp();
-			} else if (is_word(q, "/lldp.json")) {
-				send_lldp();
-			} else if (is_word(q, "/stpcnt.json")) {
-				send_stp_counters();
-			} else if (is_word(q, "/vlanlist.json")) {
-				send_vlanlist();
-			} else if (is_word(q, "/config")) {
-				send_config();
-			} else if (is_word(q, "/cmd_log")) {
-				send_cmd_log();
-			} else if (is_word(q, "/cmd_log_clear")) {
-				clear_command_history();
-				slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-			} else if (is_word(q, "/reset")) {
-				slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-				s->fw_reset_pending = 1;
-			} else {
+			if (!serve_json(q, s))
 				send_not_found();
-			}
 		} else {
 			dbg_string("Have entry, authenticated: "); dbg_byte(authenticated); dbg_char('\n');
 			if (!authenticated && !(f_data[entry].start == FDATA_START_login_html

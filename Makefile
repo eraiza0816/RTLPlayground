@@ -282,11 +282,12 @@ $(HTML_MIN_LIST): FORCE
 	@echo $(sort $(HTML)) > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv $@.tmp $@
 
-$(HTML_MIN_STAMP): $(HTML) html/app.js $(HTML_MIN_LIST) tools/minify.py tools/rjsmin.py tools/inline_assets.py $(if $(wildcard $(HTML_MIN)),,FORCE)
+$(HTML_MIN_STAMP): $(HTML) html/app.js $(HTML_MIN_LIST) tools/minify.py tools/rjsmin.py tools/i18n_prune.py tools/inline_assets.py $(if $(wildcard $(HTML_MIN)),,FORCE)
 	rm -rf $(HTML_MIN)
 	mkdir -p $(HTML_MIN)
 	@for f in $(HTML); do python3 tools/minify.py $$f $(HTML_MIN)/$$(basename $$f) || exit 1; done
 	python3 tools/rjsmin.py < html/app.js > $(HTML_MIN)/app.js || exit 1
+	python3 tools/i18n_prune.py $(HTML_MIN)/app.js $(HTML_MIN)/index.html || exit 1
 	python3 tools/inline_assets.py $(HTML_MIN) || exit 1
 	@touch $@
 

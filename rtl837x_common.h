@@ -56,9 +56,11 @@ extern __xdata uint8_t sbuf[SBUF_SIZE];
 // Size of the flash buffer used for writing to flash, must be a multiple of the flash page size (0x100)
 #define FLASH_BUF_SIZE 512
 
-/* Scratch flash area (last sector before the config) holding the per-slot
- * SFP EEPROM backups written by "sfp ... save". */
-#define SFP_EEPROM_BACKUP 0x6e000
+/* Flash area holding the per-slot SFP EEPROM backups written by
+ * "sfp ... save".  It sits above the config sector and below the upload
+ * staging area: firmware updates rewrite 0x0-0x6ffff and later erase
+ * 0x80000+, so a backup here survives both. */
+#define SFP_EEPROM_BACKUP 0x71000
 
 // Errors for commands
 #define ERR_OK			0

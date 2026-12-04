@@ -1398,6 +1398,32 @@ static void sfp_cmd_pw(uint8_t slot)
 	print_string(" Password set\n");
 }
 
+/* "sfp <port> ccfix": recompute CC_BASE/CC_EXT and write the ones that
+ * differ.  Run this after editing bytes with "set". */
+static void sfp_cmd_ccfix(uint8_t slot)
+{
+	if (!sfp_pw_check()) return;
+	sfp_calc_checksum(slot);
+	sfp_pw_pending = (sfp_pw_ok == 2);
+	if (sfp_csum_base != sfp_reg(slot, 0x3F)) {
+		if (sfp_write_reg(slot, 0x3F, sfp_csum_base)) {
+			print_string(" CC_BASE write failed!\n");
+			return;
+		}
+		print_string(" CC_BASE updated\n");
+	}
+	sfp_pw_pending = (sfp_pw_ok == 2);
+	if (sfp_csum_ext != sfp_reg(slot, 0x5F)) {
+		if (sfp_write_reg(slot, 0x5F, sfp_csum_ext)) {
+			print_string(" CC_EXT write failed!\n");
+			return;
+		}
+		print_string(" CC_EXT updated\n");
+	}
+	if (sfp_reg(slot, 0x3F) == sfp_csum_base && sfp_reg(slot, 0x5F) == sfp_csum_ext)
+		print_string(" Checksums OK\n");
+}
+
 /* "sfp <port> set <reg> <hh>": write one EEPROM byte.  This is the primitive
  * the WebUI editor uses to apply individual fields. */
 static void sfp_cmd_set(uint8_t slot)
@@ -1441,6 +1467,7 @@ static __code struct {
 	{"bulk", sfp_cmd_bulk},
 	{"write", sfp_cmd_write},
 	{"set", sfp_cmd_set},
+	{"ccfix", sfp_cmd_ccfix},
 	{"pw", sfp_cmd_pw},
 	{"nopw", sfp_cmd_nopw},
 };
@@ -1533,6 +1560,7 @@ err:
 		  "\tsfp <PORT> describe | dump | save | restore | fix | patch\n"
 		  "\tsfp <PORT> checksum | clone | bulk <hex...> | write\n"
 		  "\tsfp <PORT> set <reg> <hh>     (write one EEPROM byte)\n"
+		  "\tsfp <PORT> ccfix              (fix both checksums after an edit)\n"
 		  "\tsfp <PORT> nopw | pw <hh> <hh> <hh> <hh>\n");
 }
 

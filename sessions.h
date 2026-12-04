@@ -15,5 +15,11 @@ void session_init(void) __banked;
 void session_check(void) __banked;
 /* Starts a session at now and writes its id to outbuf at slen */
 void session_new(void) __banked;
+/* Forgets every session; used when the pre-shared key changes. */
+void session_clear(void) __banked;
+/* 1 when the nonce was already accepted, otherwise remembers it. */
+uint8_t replay_login(__xdata uint8_t *nonce) __banked;
+uint8_t replay_enc(__xdata uint8_t *nonce) __banked;
+void auth_reset_replay(void) __banked;
 
 #endif

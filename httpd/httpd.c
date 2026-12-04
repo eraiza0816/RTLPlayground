@@ -89,8 +89,6 @@ static __xdata uint32_t login_now;
  * the browser retries it once the first one is done. */
 static __xdata struct uip_conn * __xdata http_owner;
 
-static __xdata uint8_t enc_last_set;
-static __xdata uint8_t enc_last_nonce[AEAD_NONCE_LEN];
 
 #define TSTATE_NONE		0
 #define TSTATE_TX		1
@@ -674,8 +672,6 @@ static uint8_t login_psk(__xdata uint8_t *hexp)
 	static __xdata uint8_t nonce[AEAD_NONCE_LEN];
 	static __xdata uint8_t enc[AEAD_NONCE_LEN + AEAD_TAG_LEN];
 	static __xdata uint8_t pt[AEAD_NONCE_LEN];
-	static __xdata uint8_t last_nonce[AEAD_NONCE_LEN];
-	static __xdata uint8_t last_set;
 	__xdata uint8_t i;
 	uint8_t hi, lo;
 
@@ -685,13 +681,6 @@ static uint8_t login_psk(__xdata uint8_t *hexp)
 		if (hi == 0xff || lo == 0xff)
 			return 0;
 		nonce[i] = (hi << 4) | lo;
-	}
-	if (last_set) {			/* replay guard */
-		for (i = 0; i < AEAD_NONCE_LEN; i++)
-			if (nonce[i] != last_nonce[i])
-				break;
-		if (i == AEAD_NONCE_LEN)
-			return 0;
 	}
 	for (i = 0; i < AEAD_NONCE_LEN + AEAD_TAG_LEN; i++) {
 		hi = login_hexval(hexp[AEAD_NONCE_LEN * 2 + i * 2]);
@@ -706,10 +695,8 @@ static uint8_t login_psk(__xdata uint8_t *hexp)
 	for (i = 0; i < AEAD_NONCE_LEN; i++)
 		if (pt[i] != login_challenge[i])
 			return 0;
-	for (i = 0; i < AEAD_NONCE_LEN; i++)
-		last_nonce[i] = nonce[i];
-	last_set = 1;
-	return 1;
+	/* Only a frame that authenticated may enter the replay window. */
+	return !replay_login(nonce);
 }
 
 static void login_reply(uint8_t ok)
@@ -718,7 +705,7 @@ static void login_reply(uint8_t ok)
 		slen = strtox(outbuf, "HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: index.html\r\n" \
 				      "Set-Cookie: session=");
 		session_new();
-		slen += strtox(outbuf + slen, "; SameSite=Strict\r\n\r\n");
+		slen += strtox(outbuf + slen, "; HttpOnly; Path=/; SameSite=Strict\r\n\r\n");
 	} else {
 		slen = strtox(outbuf, "HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: login.html\r\n\r\n");
 	}
@@ -903,20 +890,12 @@ static void handle_enc(__xdata uint8_t *body)
 		send_unauthorized();
 		return;
 	}
-	/* Replay protection: a nonce equal to the last accepted one is a
-	 * replayed frame.  Only advance it after a successful decrypt. */
-	if (enc_last_set) {
-		for (i = 0; i < AEAD_NONCE_LEN; i++)
-			if (body[i] != enc_last_nonce[i])
-				break;
-		if (i == AEAD_NONCE_LEN) {
-			send_unauthorized();
-			return;
-		}
+	/* A frame that authenticated but reuses an already accepted nonce
+	 * is a replay; remember the nonces of the last few commands. */
+	if (replay_enc(body)) {
+		send_unauthorized();
+		return;
 	}
-	for (i = 0; i < AEAD_NONCE_LEN; i++)
-		enc_last_nonce[i] = body[i];
-	enc_last_set = 1;
 
 	body[AEAD_NONCE_LEN + ct_len] = '\0';
 	execute_commands(body + AEAD_NONCE_LEN);

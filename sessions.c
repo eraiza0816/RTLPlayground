@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include "rtl837x_common.h"
 #include "sessions.h"
+#include "crypto/aead.h"
 
 extern volatile __xdata uint8_t sfr_data[4];
 extern __xdata uint16_t session_timeout;
@@ -91,6 +92,70 @@ void session_check(void) __banked
 			last_session_use[ss_slot] = now;
 			return;
 		}
+	}
+}
+
+#define REPLAY_SLOTS 4
+
+static __xdata uint8_t login_ring[REPLAY_SLOTS][AEAD_NONCE_LEN];
+static __xdata uint8_t enc_ring[REPLAY_SLOTS][AEAD_NONCE_LEN];
+static __xdata uint8_t login_next, login_count;
+static __xdata uint8_t enc_next, enc_count;
+
+static uint8_t ring_seen(__xdata uint8_t *ring, __xdata uint8_t count,
+			 __xdata uint8_t *nonce)
+{
+	__xdata uint8_t slot, i;
+
+	for (slot = 0; slot < count; slot++) {
+		for (i = 0; i < AEAD_NONCE_LEN; i++)
+			if (ring[slot * AEAD_NONCE_LEN + i] != nonce[i])
+				break;
+		if (i == AEAD_NONCE_LEN)
+			return 1;
+	}
+	return 0;
+}
+
+static void ring_add(__xdata uint8_t *ring, __xdata uint8_t *next,
+		     __xdata uint8_t *count, __xdata uint8_t *nonce)
+{
+	__xdata uint8_t i;
+
+	for (i = 0; i < AEAD_NONCE_LEN; i++)
+		ring[*next * AEAD_NONCE_LEN + i] = nonce[i];
+	*next = (*next + 1) & (REPLAY_SLOTS - 1);
+	if (*count < REPLAY_SLOTS)
+		(*count)++;
+}
+
+uint8_t replay_login(__xdata uint8_t *nonce) __banked
+{
+	if (ring_seen((__xdata uint8_t *)login_ring, login_count, nonce))
+		return 1;
+	ring_add((__xdata uint8_t *)login_ring, &login_next, &login_count, nonce);
+	return 0;
+}
+
+uint8_t replay_enc(__xdata uint8_t *nonce) __banked
+{
+	if (ring_seen((__xdata uint8_t *)enc_ring, enc_count, nonce))
+		return 1;
+	ring_add((__xdata uint8_t *)enc_ring, &enc_next, &enc_count, nonce);
+	return 0;
+}
+
+void auth_reset_replay(void) __banked
+{
+	login_next = login_count = 0;
+	enc_next = enc_count = 0;
+}
+
+void session_clear(void) __banked
+{
+	for (ss_i = 0; ss_i < SESSIONS; ss_i++) {
+		session_id[ss_i][0] = 0;
+		last_session_use[ss_i] = 0;
 	}
 }
 

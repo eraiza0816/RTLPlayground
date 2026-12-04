@@ -252,17 +252,52 @@ void parse_commit(void) __banked
 	print_string(" bytes)\n");
 }
 
+/* A pre-shared key in the configuration text must not be echoed. */
+static uint8_t cfg_is_psk_line(__xdata char *p)
+{
+	__code const char *k = "preshared_key";
+	__xdata uint8_t i;
+
+	for (i = 0; k[i]; i++)
+		if (p[i] != k[i])
+			break;
+	if (!k[i] && (p[i] == ' ' || p[i] == '\n' || p[i] == 0))
+		return 1;
+	return p[0] == 'p' && p[1] == 's' && p[2] == 'k'
+	       && (p[3] == ' ' || p[3] == '\n' || p[3] == 0);
+}
+
+static void print_cfg_masked(__xdata char *p)
+{
+	__xdata char *e;
+
+	while (*p) {
+		e = p;
+		while (*e && *e != '\n')
+			e++;
+		if (cfg_is_psk_line(p)) {
+			print_string("preshared_key ********\n");
+		} else {
+			while (p < e)
+				write_char(*p++);
+			if (*e == '\n')
+				write_char('\n');
+		}
+		p = (*e) ? e + 1 : e;
+	}
+}
+
 void show_running_config(void) __banked
 {
 	cfg_read_startup();
 	if (cfg_build())
-		print_string_x(cfg_out);
+		print_cfg_masked(cfg_out);
 }
 
 void show_startup_config(void) __banked
 {
 	cfg_read_startup();
-	print_string_x(cfg_in);
+	print_cfg_masked(cfg_in);
 }
 
 void parse_show(void) __banked

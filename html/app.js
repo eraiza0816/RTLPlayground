@@ -356,6 +356,8 @@ var LANG = {
         sy_psk_key: "64 hex characters",
         sy_psk_ph: "64 hex characters, e.g. from openssl rand -hex 32",
         sy_psk_set: "Set key",
+        sy_psk_gen: "Generate",
+        sy_psk_gen_ok: "Key generated. Save it now: it is not shown again.",
         sy_psk_clear: "Clear key",
         sy_psk_note: "While a key is set, the web login only accepts PSK login (rtlpctl --psk); the password is refused. Save to flash to keep it after reboot.",
         sy_psk_on: "A key is set: password logins are refused.",
@@ -761,6 +763,8 @@ var LANG = {
         sy_psk_key: "64桁の16進",
         sy_psk_ph: "64桁の16進（例: openssl rand -hex 32）",
         sy_psk_set: "鍵を設定",
+        sy_psk_gen: "生成",
+        sy_psk_gen_ok: "鍵を生成しました。再表示できないので今すぐ保存してください。",
         sy_psk_clear: "鍵を削除",
         sy_psk_note: "鍵を設定するとWebログインはPSKログイン（rtlpctl --psk）のみ受け付け、パスワードは拒否されます。再起動後も保持するにはフラッシュへ保存してください。",
         sy_psk_on: "鍵が設定されています（パスワードログインは拒否）。",
@@ -4939,6 +4943,15 @@ function syPskState(on) {
     el.className = "small " + (on ? "ok" : "mut");
 }
 
+$("sy-psk-gen").addEventListener("click", function() {
+    var b = new Uint8Array(32);
+    window.crypto.getRandomValues(b);
+    var h = "";
+    for (var i = 0; i < b.length; i++)
+        h += ("0" + b[i].toString(16)).slice(-2);
+    $("sy-psk-input").value = h;
+    toast(t("sy_psk_gen_ok"), "ok");
+});
 $("sy-psk-set").addEventListener("click", function() {
     var k = ($("sy-psk-input").value || "").trim().toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(k)) {

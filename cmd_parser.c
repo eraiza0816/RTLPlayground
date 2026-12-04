@@ -2151,38 +2151,51 @@ err:
 	cmd_error("usage: storm [<port> bcast|mcast|ucast|umcast <rate> pps|kbps|off]\n");
 }
 
+static uint8_t psk_hexval(uint8_t c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return 0xff;
+}
+
 void parse_preshared_key(void) __reentrant
 {
-	uint8_t i, j, c, hi, lo;
+	uint8_t i, j, hi, lo;
 
 	if (cmd_words_len < 2) {
 		for (i = 0; i < 32; i++)
 			preshared_key[i] = 0;
+		session_clear();
+		auth_reset_replay();
 		print_string("Pre-shared key cleared\n");
 		return;
 	}
+
 	i = cmd_words_b[1];
+	/* Validate before touching the current key: a short or malformed
+	 * key must not leave half of the old one behind. */
+	for (j = 0; j < 64; j++)
+		if (psk_hexval(cmd_buffer[i + j]) == 0xff)
+			goto bad;
+	if (cmd_buffer[i + 64] != NUL && cmd_buffer[i + 64] != ' '
+	    && cmd_buffer[i + 64] != '\r' && cmd_buffer[i + 64] != '\n')
+		goto bad;
 	for (j = 0; j < 32; j++) {
-		hi = 0xff;
-		lo = 0xff;
-		c = cmd_buffer[i++];
-		if (c >= '0' && c <= '9')
-			hi = c - '0';
-		else if (c >= 'a' && c <= 'f')
-			hi = c - 'a' + 10;
-		else if (c >= 'A' && c <= 'F')
-			hi = c - 'A' + 10;
-		c = cmd_buffer[i++];
-		if (c >= '0' && c <= '9')
-			lo = c - '0';
-		else if (c >= 'a' && c <= 'f')
-			lo = c - 'a' + 10;
-		else if (c >= 'A' && c <= 'F')
-			lo = c - 'A' + 10;
-		/* The client validates the hex; bad characters become 0xff. */
+		hi = psk_hexval(cmd_buffer[i++]);
+		lo = psk_hexval(cmd_buffer[i++]);
 		preshared_key[j] = (hi << 4) | lo;
 	}
+	session_clear();	/* old sessions must not outlive the key */
+	auth_reset_replay();
 	print_string("Pre-shared key set\n");
+	return;
+
+bad:
+	cmd_error("usage: preshared_key <64 hex characters>\n");
 }
 
 

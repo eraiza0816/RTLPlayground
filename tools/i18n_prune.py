@@ -105,14 +105,29 @@ def prune_lang(src, keep):
 
 
 def prune_lang_select(src, keep):
-    """Drop <option value="xx"> entries for languages that are gone."""
+    """Drop the <option> entries of the language selector only.
+
+    Scoped to the langSel element on purpose: other selects (the theme one)
+    also use short alphabetic values and must not be touched.
+    """
+    head = re.search(r'<select[^>]*\bid\s*=\s*["\']?langSel["\']?[^>]*>',
+                     src, re.IGNORECASE)
+    if not head:
+        return src
+    start = head.end()
+    end = src.find("</select>", start)
+    if end < 0:
+        return src
+
+    option = re.compile(
+        r'\s*<option[^>]*\bvalue\s*=\s*["\']([a-zA-Z-]{2,5})["\'][^>]*>[^<]*</option>',
+        re.IGNORECASE)
+
     def repl(m):
         return m.group(0) if m.group(1) in keep else ""
 
-    pattern = re.compile(
-        r'\s*<option\s+value="([a-zA-Z-]{2,5})"[^>]*>[^<]*</option>',
-        re.IGNORECASE)
-    return pattern.sub(repl, src)
+    block = option.sub(repl, src[start:end])
+    return src[:start] + block + src[end:]
 
 
 def main(argv):

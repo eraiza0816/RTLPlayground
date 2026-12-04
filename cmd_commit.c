@@ -151,6 +151,48 @@ static void cfg_put(void)
 	cfg_out[cfg_out_len++] = '\n';
 }
 
+/* A pre-shared key in the configuration text must not be echoed. */
+static uint8_t cfg_is_psk_line(__xdata char *p)
+{
+	__code const char *k = "preshared_key";
+	__xdata uint8_t i;
+
+	for (i = 0; k[i]; i++)
+		if (p[i] != k[i])
+			break;
+	if (!k[i] && (p[i] == ' ' || p[i] == '\n' || p[i] == 0))
+		return 1;
+	return p[0] == 'p' && p[1] == 's' && p[2] == 'k'
+	       && (p[3] == ' ' || p[3] == '\n' || p[3] == 0);
+}
+
+static __code const char cfg_hex[] = "0123456789abcdef";
+
+/* The key is appended once, from the live value: the stored lines are
+ * history (set/clear, old keys) and must not accumulate in the config. */
+static void cfg_put_psk(void)
+{
+	__xdata uint8_t i;
+	__xdata uint8_t set = 0;
+	__code const char *prefix = "preshared_key ";
+
+	for (i = 0; i < 32; i++)
+		set |= preshared_key[i];
+	if (!set)
+		return;
+	if (cfg_out_len + 14 + 64 + 1 >= CONFIG_LEN) {
+		cfg_ok = 0;
+		return;
+	}
+	for (i = 0; i < 14; i++)
+		cfg_out[cfg_out_len++] = prefix[i];
+	for (i = 0; i < 32; i++) {
+		cfg_out[cfg_out_len++] = cfg_hex[preshared_key[i] >> 4];
+		cfg_out[cfg_out_len++] = cfg_hex[preshared_key[i] & 0x0f];
+	}
+	cfg_out[cfg_out_len++] = '\n';
+}
+
 /* Merge the startup config and the pending commands into cfg_out. */
 static uint8_t cfg_build(void)
 {
@@ -169,6 +211,11 @@ static uint8_t cfg_build(void)
 		cfg_len16 = (uint16_t)(cfg_end - cfg_p);
 		while (*cfg_end == '\n' || *cfg_end == '\r')
 			cfg_end++;
+
+		if (cfg_is_psk_line(cfg_p)) {
+			cfg_p = cfg_end;
+			continue;
+		}
 
 		if (cfg_len16) {
 			cfg_lp = cfg_pend;
@@ -198,7 +245,7 @@ static uint8_t cfg_build(void)
 		cfg_le = cfg_pend;
 		while (*cfg_le && *cfg_le != '\n')
 			cfg_le++;
-		if (cfg_le > cfg_pend) {
+		if (cfg_le > cfg_pend && !cfg_is_psk_line(cfg_pend)) {
 			cfg_lptr = cfg_pend;
 			cfg_llen = (uint16_t)(cfg_le - cfg_pend);
 			cfg_put();
@@ -206,6 +253,8 @@ static uint8_t cfg_build(void)
 		cfg_pend = (*cfg_le) ? cfg_le + 1 : cfg_le;
 	}
 
+	if (cfg_ok)
+		cfg_put_psk();
 	cfg_out[cfg_out_len] = 0;
 	return cfg_ok;
 }
@@ -250,21 +299,6 @@ void parse_commit(void) __banked
 	cfg_log_len = 0;
 	print_string("Configuration saved ("); itoa_short(cfg_out_len);
 	print_string(" bytes)\n");
-}
-
-/* A pre-shared key in the configuration text must not be echoed. */
-static uint8_t cfg_is_psk_line(__xdata char *p)
-{
-	__code const char *k = "preshared_key";
-	__xdata uint8_t i;
-
-	for (i = 0; k[i]; i++)
-		if (p[i] != k[i])
-			break;
-	if (!k[i] && (p[i] == ' ' || p[i] == '\n' || p[i] == 0))
-		return 1;
-	return p[0] == 'p' && p[1] == 's' && p[2] == 'k'
-	       && (p[3] == ' ' || p[3] == '\n' || p[3] == 0);
 }
 
 static void print_cfg_masked(__xdata char *p)

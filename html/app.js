@@ -51,6 +51,10 @@ var LANG = {
         nav_sfp: "SFP",
         sfp_title: "SFP EEPROM",
         sfp_f_ident: "Identifier",
+        sfp_f_codes: "Transceiver codes (0x03-0x0A)",
+        sfp_fc2eth: "Convert FC to Ethernet",
+        sfp_fc2eth_d: "Sets the transceiver codes to 10G Ethernet, the bit rate to 10.3 GBd and fixes the checksum, so an FC-coded module links as Ethernet without the manual speed setting.",
+        sfp_fc2eth_n: "This writes to module {s} and cannot be undone except by restoring a backup.",
         sfp_f_extid: "Ext. identifier",
         sfp_f_conn: "Connector",
         sfp_f_enc: "Encoding",
@@ -475,6 +479,10 @@ var LANG = {
         nav_sfp: "SFP",
         sfp_title: "SFP EEPROM",
         sfp_f_ident: "識別子",
+        sfp_f_codes: "トランシーバコード (0x03-0x0A)",
+        sfp_fc2eth: "FC→Ethernet に変換",
+        sfp_fc2eth_d: "トランシーバコードを 10G Ethernet、ビットレートを 10.3GBd に書き換え、チェックサムを修正します。FC 用にコードされたモジュールが速度指定なしで Ethernet としてリンクします。",
+        sfp_fc2eth_n: "モジュール {s} へ書き込みます。退避から復元するまで元に戻せません。",
         sfp_f_extid: "拡張識別子",
         sfp_f_conn: "コネクタ",
         sfp_f_enc: "エンコード",
@@ -5636,6 +5644,11 @@ var SFP_FIELDS = [{
         t: "hex",
         L: "sfp_f_conn"
     }, {
+        o: 0x03,
+        n: 8,
+        t: "hex",
+        L: "sfp_f_codes"
+    }, {
         o: 0x0B,
         n: 1,
         t: "hex",
@@ -5981,6 +5994,29 @@ function sfpWrite() {
     });
 }
 
+/* One click: set the transceiver codes to 10G Ethernet and the bit rate to
+ * 10.3 GBd, then fix the checksum (the firmware's "sfp patch"). */
+function sfpFc2Eth() {
+    var unlock = sfpUnlockCmd();
+    if (!unlock) return;
+    var body = h("div", null, [
+        h("p", {
+            text: t("sfp_fc2eth_d")
+        }),
+        h("p", {
+            class: "small mut",
+            text: t("sfp_fc2eth_n", {
+                s: SFP_SLOT + 1
+            })
+        })
+    ]);
+    confirmModal(t("sfp_fc2eth"), body, function() {
+        postCmds([unlock, "sfp " + (SFP_SLOT + 1) + " patch"]).then(function() {
+            return sfpLoad();
+        }).catch(function() {});
+    });
+}
+
 function sfpSimple(cmd, doneMsg) {
     return postCmd(cmd, true).then(function() {
         if (doneMsg) toast(doneMsg, "ok");
@@ -5992,6 +6028,7 @@ tabHooks.sfp = {
     enter: function() {
         sfpProbe();
         $("sfp-write").onclick = sfpWrite;
+        $("sfp-fc2eth").onclick = sfpFc2Eth;
         $("sfp-ccfix").onclick = function() {
             sfpSimple("sfp " + (SFP_SLOT + 1) + " ccfix");
         };

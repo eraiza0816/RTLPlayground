@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Fold the UI's separate assets into index.html.
+"""Trim the UI into a shape the firmware can serve.
 
 The firmware serves one HTTP request at a time: the response is built in a
 single shared buffer, so a browser that fetches the page and its script in
-parallel gets one of them cut off (ERR_EMPTY_RESPONSE).  Inlining the script
-and the icon leaves a single request per page load, and a single resource
-cannot race with itself.
+parallel gets one of them cut off (ERR_EMPTY_RESPONSE).  Each stored file
+also has a 16-bit size, so a single page carrying the whole script no longer
+fits.
+
+So: the script is fetched by a small loader that waits for the page to finish
+loading (no overlap with the page response), and the icon becomes a data URI
+(no third request).  index.html and app.js stay separate and both stay well
+below the 64 KiB limit.
 
 Usage: inline_assets.py <html_min_dir>
 """
@@ -22,17 +27,16 @@ def main(directory):
     if not index.exists() or not app.exists():
         return 0
 
-    js = app.read_text()
-    # An accidental </script> inside a string would end the block early.
-    js = js.replace("</script", "<\\/script")
-
     html = index.read_text()
     tag = re.compile(r'<script[^>]*\bsrc=["\']?(?:\./)?/?app\.js["\']?[^>]*>\s*</script>',
                      re.IGNORECASE)
     if not tag.search(html):
         sys.stderr.write("inline_assets: no app.js script tag in index.html\n")
         return 1
-    html = tag.sub(lambda _m: "<script>" + js + "</script>", html, count=1)
+    loader = ('<script>window.addEventListener("load",function(){'
+              'var s=document.createElement("script");s.src="/app.js";'
+              'document.body.appendChild(s);});</script>')
+    html = tag.sub(lambda _m: loader, html, count=1)
 
     favicon = d / "favicon.ico"
     if favicon.exists() and "</head>" in html:
@@ -45,7 +49,6 @@ def main(directory):
         # ever asks for it.
 
     index.write_text(html)
-    app.unlink()
     return 0
 
 

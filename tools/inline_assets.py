@@ -49,6 +49,21 @@ def main(directory):
         # ever asks for it.
 
     index.write_text(html)
+
+    # The login page needs its crypto before the first submit, and a
+    # second request while the page response is still in flight can be
+    # cut off.  Inline the script at build time and drop the file.
+    login = d / "login.html"
+    script = d / "login.js"
+    if login.exists() and script.exists():
+        page = login.read_text()
+        tag = re.compile(r'<script[^>]*\bsrc=["\']?(?:\./)?/?login\.js["\']?[^>]*>\s*</script>',
+                         re.IGNORECASE)
+        code = script.read_text()
+        page = tag.sub(lambda _m: "<script>" + code + "</script>", page, count=1)
+        login.write_text(page)
+        script.unlink()
+
     return 0
 
 

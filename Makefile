@@ -1,4 +1,4 @@
-VERSION=0.2.29
+VERSION=0.2.30
 IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
@@ -270,6 +270,7 @@ MACHINE_OBJ = $(BUILDDIR)/$(MACHINE_SRC:.c=.rel)
 STARTUP_OBJ = $(BUILDDIR)/rtlplayground.rel
 DEPS := ${SRCS:%.c=$(BUILDDIR)/%.d}
 HTML := $(shell find html -name '*.html' -or -name '*.svg' -or -name '*.css' -or -name '*.ico')
+HTML_JS := html/login.js
 
 # Minified copy of the web UI sources, used as the fileadder input.
 # The raw html/ sources stay untouched for development; the minified
@@ -285,11 +286,12 @@ $(HTML_MIN_LIST): FORCE
 	@echo $(sort $(HTML)) > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv $@.tmp $@
 
-$(HTML_MIN_STAMP): $(HTML) html/app.js $(HTML_MIN_LIST) tools/minify.py tools/rjsmin.py tools/i18n_prune.py tools/ui_prune.py tools/inline_assets.py $(if $(wildcard $(HTML_MIN)),,FORCE)
+$(HTML_MIN_STAMP): $(HTML) $(HTML_JS) html/app.js $(HTML_MIN_LIST) tools/minify.py tools/rjsmin.py tools/i18n_prune.py tools/ui_prune.py tools/inline_assets.py $(if $(wildcard $(HTML_MIN)),,FORCE)
 	rm -rf $(HTML_MIN)
 	mkdir -p $(HTML_MIN)
 	@for f in $(HTML); do python3 tools/minify.py $$f $(HTML_MIN)/$$(basename $$f) || exit 1; done
 	python3 tools/rjsmin.py < html/app.js > $(HTML_MIN)/app.js || exit 1
+	python3 tools/rjsmin.py < html/login.js > $(HTML_MIN)/login.js || exit 1
 	python3 tools/i18n_prune.py $(HTML_MIN)/app.js $(HTML_MIN)/index.html || exit 1
 	python3 tools/ui_prune.py $(HTML_MIN)/app.js $(HTML_MIN)/index.html || exit 1
 	python3 tools/inline_assets.py $(HTML_MIN) || exit 1

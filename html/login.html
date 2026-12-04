@@ -36,11 +36,11 @@ body{
 h1{font-size:19px;font-weight:650}
 p.sub{color:var(--fg2);font-size:13px;margin-bottom:24px}
 label{display:block;font-size:13px;color:var(--fg2);margin-bottom:6px}
-input[type=password]{
+input[type=password],#psk{
   width:100%;padding:10px 12px;font-size:15px;color:var(--fg);
   background:var(--bg);border:1px solid var(--bd);border-radius:8px;outline:none;
 }
-input[type=password]:focus{border-color:var(--ac)}
+input[type=password]:focus,#psk:focus{border-color:var(--ac)}
 button{
   width:100%;margin-top:18px;padding:10px;font-size:15px;font-weight:600;
   color:var(--acfg);background:var(--ac);border:0;border-radius:8px;cursor:pointer;
@@ -70,22 +70,30 @@ button:hover{filter:brightness(1.1)}
     <h1 id="hn">Switch Login</h1>
   </div>
   <p class="sub" id="sub">RTLPlayground management interface</p>
-  <form method="post" action="login">
+  <form method="post" action="login" id="f">
     <label for="pwd" id="lp">Password</label>
     <input id="pwd" name="pwd" type="password" autocomplete="current-password" autofocus required
            oninput="document.getElementById('err').textContent=''">
+    <label for="psk" id="lk" style="display:none">Pre-shared key (64 hex)</label>
+    <input id="psk" type="text" maxlength="64" spellcheck="false" autocomplete="off"
+           style="display:none" oninput="document.getElementById('err').textContent=''">
+    <input type="hidden" name="enc" id="encv" disabled>
     <button type="submit" id="lb">Sign in</button>
     <div id="err"></div>
+    <p style="margin-top:14px;font-size:13px;text-align:center">
+      <a href="#" id="tog" style="color:var(--ac)">Use pre-shared key</a>
+    </p>
   </form>
 </div>
+<script src="login.js"></script>
 <script>
 (function(){
   var L={
-    de:["Switch-Anmeldung","RTLPlayground-Verwaltungsoberfläche","Passwort","Anmelden","Falsches Passwort, bitte erneut versuchen."],
-    en:["Switch Login","RTLPlayground management interface","Password","Sign in","Wrong password, try again."],
-    ja:["スイッチ ログイン","RTLPlayground 管理インターフェース","パスワード","ログイン","パスワードが違います。もう一度お試しください。"],
-    zh:["交换机登录","RTLPlayground 管理界面","密码","登录","密码错误，请重试。"],
-    es:["Inicio de sesión del switch","Interfaz de gestión de RTLPlayground","Contraseña","Iniciar sesión","Contraseña incorrecta, inténtalo de nuevo."],
+    de:["Switch-Anmeldung","RTLPlayground-Verwaltungsoberfläche","Passwort","Anmelden","Falsches Passwort, bitte erneut versuchen.","Pre-shared key verwenden","Pre-shared key (64 hex)","Passwort verwenden","Der Schlüssel muss 64 Hex-Zeichen haben."],
+    en:["Switch Login","RTLPlayground management interface","Password","Sign in","Wrong password, try again.","Use pre-shared key","Pre-shared key (64 hex)","Use password","The key must be 64 hex characters."],
+    ja:["スイッチ ログイン","RTLPlayground 管理インターフェース","パスワード","ログイン","パスワードが違います。もう一度お試しください。","事前共有鍵を使う","事前共有鍵 (64桁の16進)","パスワードを使う","鍵は64桁の16進で入力してください。"],
+    zh:["交换机登录","RTLPlayground 管理界面","密码","登录","密码错误，请重试。","使用预共享密钥","预共享密钥 (64位十六进制)","使用密码","密钥必须是64位十六进制。"],
+    es:["Inicio de sesión del switch","Interfaz de gestión de RTLPlayground","Contraseña","Iniciar sesión","Contraseña incorrecta, inténtalo de nuevo.","Usar clave precompartida","Clave precompartida (64 hex)","Usar contraseña","La clave debe tener 64 caracteres hex."],
     fr:["Utilisateur du commutateur","Interface de management RTLPlayground","Mot de passe","Se connecter","Mot de passe erronné, essayez à nouveau."]
   };
   var l=null;
@@ -102,6 +110,34 @@ button:hover{filter:brightness(1.1)}
   document.getElementById("lp").textContent=s[2];
   document.getElementById("lb").textContent=s[3];
   if(document.referrer.endsWith("login.html"))document.getElementById("err").textContent=s[4];
+
+  var f=document.getElementById("f"),pwd=document.getElementById("pwd"),
+      psk=document.getElementById("psk"),lk=document.getElementById("lk"),
+      enc=document.getElementById("encv"),tog=document.getElementById("tog"),mode=false;
+  function setMode(m){
+    mode=m;
+    pwd.style.display=m?"none":"";
+    document.getElementById("lp").style.display=m?"none":"";
+    pwd.required=!m;
+    psk.style.display=m?"":"none";
+    lk.style.display=m?"":"none";
+    tog.textContent=m?s[7]:s[5];
+    (m?psk:pwd).focus();
+  }
+  tog.addEventListener("click",function(e){e.preventDefault();setMode(!mode);});
+  f.addEventListener("submit",function(e){
+    if(!mode)return;
+    var k=(psk.value||"").trim().toLowerCase();
+    if(!/^[0-9a-f]{64}$/.test(k)){
+      e.preventDefault();
+      document.getElementById("err").textContent=s[8];
+      psk.focus();
+      return;
+    }
+    enc.value=rtlPsk.packet(k);
+    enc.disabled=false;
+    pwd.disabled=true;
+  });
 })();
 </script>
 </body>

@@ -901,15 +901,11 @@ void cpy_4(__xdata uint8_t dest[], __xdata uint8_t source[])
 
 void read_reg_timer(__xdata uint32_t * tmr)
 {
-	uint8_t * val = (uint8_t *)tmr;
-	SFR_REG_ADDR_U16 = RTL837X_REG_SEC_COUNTER;
-	SFR_EXEC_GO = SFR_EXEC_READ_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
-	*val++ = SFR_DATA_0;
-	*val++ = SFR_DATA_8;
-	*val++ = SFR_DATA_16;
-	*val = SFR_DATA_24;
+	/* RTL837X_REG_SEC_COUNTER does not count on every board, which left
+	 * this at zero: sessions all looked equally old, so every new login
+	 * overwrote the first slot and kicked the previous client out.  Use
+	 * the software seconds counter instead. */
+	*tmr = service_seconds;
 }
 
 
@@ -1126,10 +1122,10 @@ void handle_button(void)
 	if (button_last != button_pressed)
 	{
 		print_string(button_pressed ? "Button pressed\n" : "Button released\n");
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
-		uint8_t diff_sec_counter = sfr_data[3] - button_sec_counter_last;
+		uint8_t sec_now = (uint8_t)service_seconds;
+		uint8_t diff_sec_counter = sec_now - button_sec_counter_last;
 		button_last = button_pressed;
-		button_sec_counter_last = sfr_data[3];
+		button_sec_counter_last = sec_now;
 
 		if (!button_pressed)
 		{

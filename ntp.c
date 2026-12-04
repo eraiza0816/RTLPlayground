@@ -26,6 +26,7 @@
 #define NTP_WAIT	3
 
 extern __xdata uint8_t sfr_data[4];
+extern __xdata uint32_t service_seconds;
 
 __xdata struct ntp_state ntp_state;
 __xdata uip_ipaddr_t ntp_ip;
@@ -42,11 +43,9 @@ static __code const char ntp_default_server[] = "pool.ntp.org";
 
 static uint32_t ntp_uptime(void) __reentrant
 {
-	reg_read_m(RTL837X_REG_SEC_COUNTER);
-	((__xdata uint8_t *)&ntp_now)[0] = sfr_data[3];
-	((__xdata uint8_t *)&ntp_now)[1] = sfr_data[2];
-	((__xdata uint8_t *)&ntp_now)[2] = sfr_data[1];
-	((__xdata uint8_t *)&ntp_now)[3] = sfr_data[0];
+	/* The hardware seconds counter stays at zero on some boards; follow
+	 * the software one so retry intervals actually elapse. */
+	ntp_now = service_seconds;
 	return ntp_now;
 }
 

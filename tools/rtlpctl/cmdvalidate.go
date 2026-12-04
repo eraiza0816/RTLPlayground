@@ -377,9 +377,44 @@ func vBW(words []string) error {
 }
 
 func vStp(words []string) error {
-	// The firmware validates the full stp command set (on/off/status/
-	// clear/prio/hello/... and per-port options); pass it through.
-	return nil
+	if len(words) == 1 {
+		return nil // plain "stp" prints the status
+	}
+	usage := fmt.Errorf("usage: stp [on|off|status|clear|prio|hello|maxage|fwd|txhold|version|pathcost|bpdu|port|lag]")
+	switch words[1] {
+	case "on", "off", "status", "clear":
+		return nil
+	case "prio", "hello", "maxage", "fwd", "txhold", "version", "pathcost", "bpdu":
+		if len(words) != 3 {
+			return fmt.Errorf("usage: stp %s <value>", words[1])
+		}
+		return nil
+	case "port", "lag":
+		if len(words) < 4 {
+			return fmt.Errorf("usage: stp %s <n> on|off|mcheck|edge|cost|prio|p2p|guard|filter", words[1])
+		}
+		if words[1] == "lag" {
+			if err := validatePortNum(words[2], 4); err != nil {
+				return err
+			}
+		} else if err := validatePortNum(words[2], 9); err != nil {
+			return err
+		}
+		switch words[3] {
+		case "on", "off", "mcheck":
+			if len(words) != 4 {
+				return fmt.Errorf("usage: stp %s <n> %s", words[1], words[3])
+			}
+			return nil
+		case "edge", "cost", "prio", "p2p", "guard", "filter":
+			if len(words) != 5 {
+				return fmt.Errorf("usage: stp %s <n> %s <value>", words[1], words[3])
+			}
+			return nil
+		}
+		return fmt.Errorf("unknown stp %s option: %q", words[1], words[3])
+	}
+	return usage
 }
 
 func vIgmp(words []string) error {

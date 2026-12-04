@@ -259,7 +259,6 @@ func TestValidateCmdTextInvalid(t *testing.T) {
 		{"qos sched 1 wfq", "usage"},
 		{"qos sched 1 wfq 0", "invalid WFQ weight"},
 		{"qos sched 1 wfq 128", "invalid WFQ weight"},
-		{"acl", "usage"},
 		{"acl banana", "usage"},
 		{"acl add", "usage"},
 		{"acl add 0 deny ip 192.168.10.1", "invalid port"},

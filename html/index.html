@@ -506,6 +506,16 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
           <button class="ctl pri" id="sy-pwapply" style="margin-top:8px" data-i18n="sy_pwapply">Change password</button>
           <p class="small mut" style="margin-top:8px" data-i18n="sy_pw_note">Takes effect immediately; save to flash to keep it after reboot.</p>
         </div>
+        <div class="card"><h2 data-i18n="sy_psk">Pre-shared key (AEAD)</h2>
+          <p class="small" id="sy-psk-state">-</p>
+          <label class="row"><span class="lb" data-i18n="sy_psk_key">64 hex characters</span>
+            <input class="in" id="sy-psk-input" maxlength="64" spellcheck="false" autocomplete="new-password" data-i18n-p="sy_psk_ph"></label>
+          <div class="row" style="margin-top:8px">
+            <button class="ctl pri" id="sy-psk-set" data-i18n="sy_psk_set">Set key</button>
+            <button class="ctl" id="sy-psk-clear" data-i18n="sy_psk_clear">Clear key</button>
+          </div>
+          <p class="small mut" style="margin-top:8px" data-i18n="sy_psk_note">While a key is set, the web login only accepts PSK login (rtlpctl --psk); the password is refused. Save to flash to keep it after reboot.</p>
+        </div>
         <div class="card"><h2 data-i18n="sy_console">Console</h2>
           <div style="display:flex;gap:8px">
             <input class="in" id="sy-cmd" style="flex:1" data-i18n-p="sy_cmd" spellcheck="false">

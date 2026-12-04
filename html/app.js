@@ -334,6 +334,19 @@ var LANG = {
         sy_sesstmo_err: "Session timeout must be 1-65535 s",
         sy_services_note: "Service state reflects the startup config; runtime state is not readable.",
         sy_password: "Admin password",
+        sy_psk: "Pre-shared key (AEAD)",
+        sy_psk_key: "64 hex characters",
+        sy_psk_ph: "64 hex characters, e.g. from openssl rand -hex 32",
+        sy_psk_set: "Set key",
+        sy_psk_clear: "Clear key",
+        sy_psk_note: "While a key is set, the web login only accepts PSK login (rtlpctl --psk); the password is refused. Save to flash to keep it after reboot.",
+        sy_psk_on: "A key is set: password logins are refused.",
+        sy_psk_off: "No key set: password logins are accepted.",
+        sy_psk_len: "The key must be 64 hex characters.",
+        sy_psk_q: "Set a pre-shared key?",
+        sy_psk_q2: "Clear the pre-shared key?",
+        sy_psk_d: "After this, logging in requires the key (rtlpctl --psk). If it is lost, only the console or a config restore gets you back in.",
+        sy_psk_d2: "Password logins work again immediately.",
         sy_newpw: "New password",
         sy_repeat: "Repeat",
         sy_pwapply: "Change password",
@@ -708,6 +721,19 @@ var LANG = {
         sy_sesstmo_err: "セッションタイムアウトは 1〜65535 秒で指定してください",
         sy_services_note: "サービスの状態は起動設定を反映しています。実行時の状態は読み取れません。",
         sy_password: "管理者パスワード",
+        sy_psk: "事前共有鍵 (AEAD)",
+        sy_psk_key: "64桁の16進",
+        sy_psk_ph: "64桁の16進（例: openssl rand -hex 32）",
+        sy_psk_set: "鍵を設定",
+        sy_psk_clear: "鍵を削除",
+        sy_psk_note: "鍵を設定するとWebログインはPSKログイン（rtlpctl --psk）のみ受け付け、パスワードは拒否されます。再起動後も保持するにはフラッシュへ保存してください。",
+        sy_psk_on: "鍵が設定されています（パスワードログインは拒否）。",
+        sy_psk_off: "鍵は未設定です（パスワードログイン可）。",
+        sy_psk_len: "鍵は64桁の16進で指定してください。",
+        sy_psk_q: "事前共有鍵を設定しますか？",
+        sy_psk_q2: "事前共有鍵を削除しますか？",
+        sy_psk_d: "設定後は鍵がないとログインできません（rtlpctl --psk）。紛失した場合はコンソールか設定の復元でのみ復帰できます。",
+        sy_psk_d2: "パスワードログインが即座に復帰します。",
         sy_newpw: "新しいパスワード",
         sy_repeat: "再入力",
         sy_pwapply: "パスワードを変更",
@@ -4871,6 +4897,33 @@ function okIp(s) {
     });
 }
 
+function syPskState(on) {
+    var el = $("sy-psk-state");
+    el.textContent = on ? t("sy_psk_on") : t("sy_psk_off");
+    el.className = "small " + (on ? "ok" : "mut");
+}
+
+$("sy-psk-set").addEventListener("click", function() {
+    var k = ($("sy-psk-input").value || "").trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(k)) {
+        toast(t("sy_psk_len"), "err");
+        return;
+    }
+    confirmModal(t("sy_psk_q"), t("sy_psk_d"), function() {
+        postCmd("preshared_key " + k).then(function() {
+            $("sy-psk-input").value = "";
+            syPskState(1);
+        }).catch(function() {});
+    });
+});
+$("sy-psk-clear").addEventListener("click", function() {
+    confirmModal(t("sy_psk_q2"), t("sy_psk_d2"), function() {
+        postCmd("preshared_key").then(function() {
+            syPskState(0);
+        }).catch(function() {});
+    });
+});
+
 function sysLoad() {
     pollInfo().then(function() {
         $("sy-ip").value = S.info.ip_address || "";
@@ -4883,6 +4936,7 @@ function sysLoad() {
         if (sl[0] && sl[0] !== "0.0.0.0") $("sy-sysip").value = sl[0];
         if (sl[1]) $("sy-sysport").value = sl[1];
         if (S.info.session_timeout) $("sy-sesstmo").value = S.info.session_timeout;
+        syPskState(S.info.psk);
     }).catch(function() {});
     cfgReload();
     dnsLoad();

@@ -222,6 +222,14 @@ void send_basic_info(void)
 	itoa_html(syslog_state.server_ip[2]); char_to_html('.');
 	itoa_html(syslog_state.server_ip[3]); char_to_html(':');
 	itoa16_html(syslog_state.server_port);
+	str_code_to_html("\"," JSONQUOTE("psk") ":");
+	{
+		extern __xdata uint8_t preshared_key[32];
+		uint8_t psk_set = 0;
+		for (uint8_t pi = 0; pi < 32; pi++)
+			psk_set |= preshared_key[pi];
+		char_to_html(psk_set ? '1' : '0');
+	}
 	str_code_to_html("\"," JSONQUOTE("session_timeout") ":");
 	itoa16_html(session_timeout);
 	slen += strtox(outbuf + slen, dhcp_state.state == DHCP_OFF ? ("," JSONQUOTE("ip_source") ":" JSONQUOTE("static")) : ("," JSONQUOTE("ip_source") ":" JSONQUOTE("dhcp")));

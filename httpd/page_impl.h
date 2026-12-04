@@ -23,6 +23,7 @@ bool send_counters(uint8_t phys_port);
 void send_ports(void);
 void send_status(void);
 void send_mtu(void);
+void send_sfp_eeprom(uint8_t slot);
 void send_traffic(void);
 void send_vlan(uint16_t vlan);
 void send_basic_info(void);

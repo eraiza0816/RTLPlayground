@@ -1040,6 +1040,10 @@ newdata:
 				send_status();
 			} else if (is_word(q, "/mtu.json")) {
 				send_mtu();
+			} else if (is_word(q, "/sfp_eeprom0.json")) {
+				send_sfp_eeprom(0);
+			} else if (is_word(q, "/sfp_eeprom1.json")) {
+				send_sfp_eeprom(1);
 			} else if (is_word(q, "/running-config")) {
 				/* No separate in-memory config yet: the CLI writes
 				 * changes back to flash, so the stored config is the

@@ -48,6 +48,25 @@ var LANG = {
         c_load: "Load",
         c_disable: "Disable",
         c_sfp: "SFP",
+        nav_sfp: "SFP",
+        sfp_title: "SFP EEPROM",
+        sfp_h: "vendor data of the module in the cage",
+        sfp_slot: "Module",
+        sfp_read: "Read",
+        sfp_pw: "Unlock password",
+        sfp_pw_p: "8 hex, empty = no password",
+        sfp_write: "Write changes",
+        sfp_ccfix: "Fix checksums",
+        sfp_save: "Save backup",
+        sfp_restore: "Restore backup",
+        sfp_note: "0x00-0x7F is the module's static EEPROM. Changed bytes are highlighted; writing them also fixes both checksums. Backups live in flash and survive firmware updates.",
+        sfp_empty: "no module",
+        sfp_nochange: "no changes",
+        sfp_confirm_t: "Write the EEPROM?",
+        sfp_confirm_d: "{n} byte(s) will be written to the module. Writes cannot be undone except by restoring a backup.",
+        sfp_readfail: "cannot read the module",
+        sfp_badhex: "invalid hex",
+        sfp_restored: "restored from the backup",
         c_full: "full",
         c_half: "half",
         c_yes: "yes",
@@ -434,6 +453,25 @@ var LANG = {
         c_load: "読み込み",
         c_disable: "無効化",
         c_sfp: "SFP",
+        nav_sfp: "SFP",
+        sfp_title: "SFP EEPROM",
+        sfp_h: "装着モジュールのベンダ情報",
+        sfp_slot: "モジュール",
+        sfp_read: "読み込み",
+        sfp_pw: "アンロックパスワード",
+        sfp_pw_p: "8桁の16進、空欄＝パスワードなし",
+        sfp_write: "変更を書き込む",
+        sfp_ccfix: "チェックサム修正",
+        sfp_save: "退避を保存",
+        sfp_restore: "退避から復元",
+        sfp_note: "0x00-0x7F がモジュールの静的な EEPROM です。変更したバイトは強調表示されます。書き込むと両方のチェックサムも更新します。退避はフラッシュ上にあり、ファーム更新でも消えません。",
+        sfp_empty: "モジュールなし",
+        sfp_nochange: "変更なし",
+        sfp_confirm_t: "EEPROM に書き込みますか？",
+        sfp_confirm_d: "{n} バイトをモジュールへ書き込みます。退避から復元するまで元に戻せません。",
+        sfp_readfail: "モジュールを読めません",
+        sfp_badhex: "16進が不正です",
+        sfp_restored: "退避から復元しました",
         c_full: "全二重",
         c_half: "半二重",
         c_yes: "はい",
@@ -2618,6 +2656,10 @@ var TABS = [{
     {
         id: "bw",
         icon: "M4 18a8 8 0 0116 0M12 18l4-6"
+    },
+    {
+        id: "sfp",
+        icon: "M3 7h18v10H3zM8 7v10M16 7v10M12 11v2"
     },
     {
         id: "system",
@@ -5526,6 +5568,150 @@ function fwCheck() {
 tabHooks.fw = {
     enter: function() {
         pollInfo().then(fwCheck).catch(function() {});
+    },
+};
+
+
+/* ---- SFP EEPROM editor -------------------------------------------------
+ * Reads /sfp_eepromN.json (N = 0|1, the SDS index) and writes single bytes
+ * back through /cmd, so the firmware keeps one write path ("sfp set"). */
+var SFP_SLOT = 0,
+    SFP_ORIG = "";
+
+function sfpHex(n, w) {
+    var x = (+n).toString(16);
+    while (x.length < (w || 2)) x = "0" + x;
+    return x;
+}
+
+function sfpGrid(present) {
+    var tb = $("sfp-hex").tBodies[0];
+    tb.innerHTML = "";
+    for (var row = 0; row < 8; row++) {
+        var tr = tb.insertRow();
+        var th = document.createElement("th");
+        th.className = "num";
+        th.textContent = "0x" + sfpHex(row * 16);
+        tr.appendChild(th);
+        for (var c = 0; c < 16; c++) {
+            var i = row * 16 + c;
+            var td = tr.insertCell();
+            if (!present) {
+                td.textContent = row === 0 && c === 0 ? t("sfp_empty") : "";
+                if (row === 0 && c === 0) td.colSpan = 16;
+                if (row === 0 && c === 0) break;
+                continue;
+            }
+            var inp = h("input", {
+                class: "in sm",
+                maxlength: "2",
+                "data-i": i,
+                value: (SFP_ORIG.substr(i * 2, 2) || ""),
+                style: "width:3.2em;text-align:center"
+            });
+            inp.addEventListener("input", sfpMark);
+            td.appendChild(inp);
+        }
+    }
+}
+
+function sfpPending() {
+    var out = [];
+    document.querySelectorAll("#sfp-hex input").forEach(function(el) {
+        var i = +el.getAttribute("data-i");
+        var v = (el.value || "").trim().toLowerCase();
+        var o = SFP_ORIG.substr(i * 2, 2);
+        if (v === o) {
+            el.style.background = "";
+            return;
+        }
+        el.style.background = "rgba(255,180,0,.25)";
+        if (/^[0-9a-f]{2}$/.test(v)) out.push({
+            reg: i,
+            val: v
+        });
+    });
+    return out;
+}
+
+function sfpMark() {
+    var n = sfpPending().length;
+    $("sfp-msg").textContent = n ? n + " / 128" : "";
+}
+
+function sfpLoad() {
+    var slot = +$("sfp-slot").value;
+    SFP_SLOT = slot;
+    return getJSON("/sfp_eeprom" + slot + ".json").then(function(m) {
+        SFP_ORIG = m.data || "";
+        $("sfp-info").textContent = t("c_port") + " " + m.port + (m.present ? "" : " - " + t("sfp_empty"));
+        sfpGrid(!!m.present);
+        $("sfp-msg").textContent = "";
+    }).catch(function(e) {
+        $("sfp-info").textContent = t("sfp_readfail");
+        sfpGrid(false);
+    });
+}
+
+function sfpWriteCmd() {
+    var pw = ($("sfp-pw").value || "").trim().toLowerCase().replace(/\s+/g, "");
+    if (!pw) return "sfp " + (SFP_SLOT + 1) + " nopw";
+    if (pw.length !== 8 || !/^[0-9a-f]+$/.test(pw)) {
+        toast(t("sfp_badhex"), "err");
+        return null;
+    }
+    return "sfp " + (SFP_SLOT + 1) + " pw " + pw.substr(0, 2) + " " + pw.substr(2, 2) +
+        " " + pw.substr(4, 2) + " " + pw.substr(6, 2);
+}
+
+function sfpWrite() {
+    var ch = sfpPending();
+    var unlock = sfpWriteCmd();
+    if (!unlock) return;
+    if (!ch.length) {
+        toast(t("sfp_nochange"));
+        return;
+    }
+    confirmModal(t("sfp_confirm_t"), t("sfp_confirm_d", {
+        n: ch.length
+    }), function() {
+        var list = [unlock];
+        ch.forEach(function(c) {
+            list.push("sfp " + (SFP_SLOT + 1) + " set " + sfpHex(c.reg) + " " + c.val);
+        });
+        list.push("sfp " + (SFP_SLOT + 1) + " ccfix");
+        postCmds(list).then(function() {
+            return sfpLoad();
+        }).catch(function() {});
+    });
+}
+
+function sfpSimple(cmd, doneMsg) {
+    return postCmd(cmd, true).then(function() {
+        if (doneMsg) toast(doneMsg, "ok");
+        return sfpLoad();
+    }).catch(function() {});
+}
+
+tabHooks.sfp = {
+    enter: function() {
+        sfpLoad();
+        $("sfp-slot").onchange = sfpLoad;
+        $("sfp-read").onclick = sfpLoad;
+        $("sfp-write").onclick = sfpWrite;
+        $("sfp-ccfix").onclick = function() {
+            sfpSimple("sfp " + (SFP_SLOT + 1) + " ccfix");
+        };
+        $("sfp-save").onclick = function() {
+            sfpSimple("sfp " + (SFP_SLOT + 1) + " save", "OK");
+        };
+        $("sfp-restore").onclick = function() {
+            confirmModal(t("sfp_restore"), t("sfp_confirm_d", {
+                n: 128
+            }), function() {
+                sfpSimple("sfp " + (SFP_SLOT + 1) + " restore", t("sfp_restored"));
+            });
+        };
     },
 };
 

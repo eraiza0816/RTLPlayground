@@ -1262,6 +1262,10 @@ newdata:
 				send_arp();
 			} else if (is_word(q, "/storm-control.json")) {
 				send_storm();
+			} else if (is_word(q, "/qos.json")) {
+				send_qos();
+			} else if (is_word(q, "/acl.json")) {
+				send_acl();
 			} else if (is_word(q, "/mtu.json")) {
 				send_mtu();
 			} else if (is_word(q, "/sfp_eeprom1.json")) {

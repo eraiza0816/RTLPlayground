@@ -117,3 +117,14 @@ __sfr __at(0xc8) T2CON;
 __sfr __at(0xca) RCAP2L;
 __sfr __at(0xcb) RCAP2H;
 __sfr16 __at(0xcbca) RCAP2_U16;
+
+/* Bounded wait for an ASIC table operation: a stuck table write must not
+ * lock the main loop forever. */
+#define TBL_BUSY_WAIT() do { \
+	__xdata uint16_t guard_ = 0; \
+	do { \
+		reg_read_m(RTL837X_TBL_CTRL); \
+		if (++guard_ == 0) \
+			break; \
+	} while (sfr_data[3] & TBL_EXECUTE); \
+} while (0)

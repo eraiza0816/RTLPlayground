@@ -18,6 +18,8 @@
 #include "rtl837x_leds.h"
 #include "rtl837x_bandwidth.h"
 #include "rtl837x_init.h"
+#include "rtl837x_qos.h"
+#include "rtl837x_acl.h"
 #include "rtl837x_lldp.h"
 #include "rtl837x_cabletest.h"
 #include "rtl837x_serdes.h"
@@ -1844,6 +1846,8 @@ void main(void)
 	port_l2_setup();
 	igmp_setup();
 	bandwidth_setup();
+	/* qos_setup()/acl_setup() write registers whose encoding is not
+	 * verified on this chip set; they are left out until it is. */
 	uip_init();
 	uip_arp_init();
 	httpd_init();

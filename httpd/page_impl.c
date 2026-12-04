@@ -20,6 +20,8 @@
 #include "syslog.h"
 #include "dhcp.h"
 #include "ping.h"
+#include "rtl837x_qos.h"
+#include "rtl837x_acl.h"
 #include "uip/uip_arp.h"
 
 // #define DEBUG
@@ -1272,6 +1274,60 @@ void send_arp(void)
 		char_to_html('}');
 		if (++n >= UIP_ARPTAB_SIZE)
 			break;
+	}
+	char_to_html(']');
+}
+
+/* GET /qos.json: QoS mode and the PCP/DSCP to queue maps. */
+void send_qos(void)
+{
+	__xdata uint8_t i;
+
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	char_to_html('{');
+	str_code_to_html(JSONQUOTE("mode") ":");
+	itoa_html(qos_mode);
+	str_code_to_html("," JSONQUOTE("pcp") ":[");
+	for (i = 0; i < 8; i++) {
+		if (i)
+			char_to_html(',');
+		itoa_html(qos_pcp_map[i]);
+	}
+	str_code_to_html("]," JSONQUOTE("dscp") ":[");
+	for (i = 0; i < 64; i++) {
+		if (i)
+			char_to_html(',');
+		itoa_html(qos_dscp_map[i]);
+	}
+	str_code_to_html("]}");
+}
+
+/* GET /acl.json: the ingress ACL rules. */
+void send_acl(void)
+{
+	__xdata uint8_t i;
+	__xdata uint8_t first = 1;
+
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	char_to_html('[');
+	for (i = 0; i < RTL837X_ACLRULENO; i++) {
+		if (!acl_rule_json_get(i))
+			continue;
+		if (slen + 90 > TCP_OUTBUF_SIZE)
+			break;
+		if (!first)
+			char_to_html(',');
+		first = 0;
+		char_to_html('{');
+		str_code_to_html(JSONQUOTE("idx") ":");
+		itoa_html(i);
+		str_code_to_html("," JSONQUOTE("tpl") ":");
+		itoa_html(acl_json_data.template);
+		str_code_to_html("," JSONQUOTE("pmask") ":");
+		itoa16_html(acl_json_data.pmask);
+		str_code_to_html("," JSONQUOTE("action") ":");
+		itoa_html(acl_json_data.action);
+		char_to_html('}');
 	}
 	char_to_html(']');
 }

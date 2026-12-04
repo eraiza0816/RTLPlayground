@@ -34,6 +34,8 @@
 
 #include "machine.h"
 #include "rtl837x_leds.h"
+#include "rtl837x_qos.h"
+#include "rtl837x_acl.h"
 #include "phy.h"
 
 #pragma codeseg BANK2
@@ -2184,6 +2186,12 @@ void parse_preshared_key(void) __reentrant
 	print_string("Pre-shared key set\n");
 }
 
+
+/* Scratch for parse_qos()/parse_acl(): internal RAM has no room for
+ * function locals, so they live in xdata. */
+
+
+
 void parse_syslog(void)
 {
 	if (cmd_words_len < 2) // no argument -> print status
@@ -2434,6 +2442,9 @@ void cmd_parser(void) __banked
 			parse_commit();
 		} else if (cmd_compare(0, "show")) {
 			parse_show();
+		/* "qos" and "acl" programming is disabled: the reference
+		 * register map does not decode on this chip and writing it
+		 * resets the switch.  /qos.json and /acl.json stay readable. */
 		} else if (cmd_compare(0, "ping")) {
 			if (cmd_words_len < 2) {
 				print_string("Usage: ping <ip>\n");

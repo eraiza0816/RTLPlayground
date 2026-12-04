@@ -45,6 +45,8 @@ void cmd_parser(void) __banked;
 void execute_config(void) __banked;
 void execute_commands(__xdata uint8_t *p) __banked;
 void parse_commit(void) __banked;
+void parse_qos(void) __banked;
+void parse_acl(void) __banked;
 void parse_show(void) __banked;
 void print_ip(__xdata uint8_t *ptr) __banked;
 void print_mac(__xdata uint8_t *ptr) __banked;

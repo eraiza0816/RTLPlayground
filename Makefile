@@ -253,6 +253,8 @@ SRCS += \
 	httpd/html_out.c \
 	httpd/page_stp.c
 SRCS += sfp_bitbang.c
+SRCS += rtl837x_acl.c rtl837x_qos.c
+SRCS += acl_qos_cli.c
 SRCS += cmd_commit.c
 SRCS += ping.c
 SRCS += lldp_neighbor.c

@@ -393,3 +393,84 @@
 #endif
 
 #endif
+
+/* Table/ACL/QoS register definitions (fork feature set) */
+#define IGMP_ALLOW_QUERY		0x00004000
+#define MLD_FLOOD			0x00000140
+#define MLD_TRAP			0x00000280
+#define RTL837X_IGMP_CTRL		0x5290
+#define IGMP_MLD_EN			0x00000001
+#define RTL837X_RX_STORM_BCAST_CTRL		0x54e4
+#define RTL837X_RX_STORM_MCAST_CTRL		0x54e8
+#define RTL837X_RX_STORM_UNUCAST_CTRL		0x54ec
+#define RTL837X_RX_STORM_UNMCAST_CTRL		0x54f0
+#define RTL837X_RX_STORM_BCAST_METER		0x54f4
+#define RTL837X_RX_STORM_MCAST_METER		0x54fc
+#define RTL837X_RX_STORM_UNUCAST_METER		0x5504
+#define RTL837X_RX_STORM_UNMCAST_METER		0x550c
+#define RTL837X_CFG_STORM_EXT			0x5514
+#define STORM_EXT_EN_BCAST			0x1
+#define STORM_EXT_EN_MCAST			0x2
+#define STORM_EXT_EN_UNUCAST			0x4
+#define STORM_EXT_EN_UNMCAST			0x8
+#define RTL837X_STORM_EXT_MTRIDX_CFG		0x5518
+#define RTL837X_SHARED_METER_RATE_CTRL(index)	(0x5cf0 + ((index) << 2))
+#define RTL837X_SHARED_METER_BURST_CTRL(index)	(0x5df0 + ((index) << 2))
+#define RTL837X_SHARED_METER_MODE(index)	(0x5ef0 + (((index) >> 5) << 2))
+#define RTL837X_SHARED_METER_IPG_CTRL(index)	(0x5f08 + (((index) >> 5) << 2))
+#define RTL837X_SHARED_METER_EXCEED(index)	(0x5ef8 + (((index) >> 5) << 2))
+#define METER_MODE_PPS_BIT(index)		((index) % 32)
+#define METER_IPG_CNTR_BIT(index)		((index) % 32)
+#define RMA_DIS_STORM_CTRL			0x8
+#define RTL837X_PORT_PRI			0x5170
+#define RTL837X_DOT1Q_PRI_REMAP			0x5174
+#define RTL837X_PRI_SEL_REMAP_DSCP		0x5178
+#define RTL837X_PRI_WEIGHT			0x5198
+#define PRI_WEIGHT_DOT1Q_OFFSET			0
+#define PRI_WEIGHT_PORT_OFFSET			5
+#define PRI_WEIGHT_DSCP_OFFSET			10
+#define PRI_WEIGHT_ACL_OFFSET			15
+#define PRI_WEIGHT_SVLAN_OFFSET			20
+#define PRI_WEIGHT_MASK				0x1f
+#define RTL837X_PORT_WEIGHT_SEL			0x51a0
+#define RTL837X_QID_TO_PRI			0x51a4
+#define RTL837X_SCHED_PORT_Q_CTRL_SET(port, qid) (0x1d28 + ((port) << 10) + ((qid) << 2))
+#define SCHED_Q_STRICT_EN			0x80
+#define SCHED_Q_WEIGHT_MASK			0x7f
+#define RTL837X_SCHED_PORT_ALGO_CTRL		0x4534
+#define RTL837X_RMK_CTRL			0x6750
+#define RTL837X_RMK_PORT_CTRL(port)		(0x6754 + ((port) << 2))
+#define RMK_PORT_IPRI_RMK_EN			0x01
+#define RMK_PORT_DSCP_RMK_EN			0x02
+#define RTL837X_RMK_INTPRI2DSCP_CTRL		0x6780
+#define RTL837X_ACL_CTRL			0x4810
+#define ACL_CTRL_TABLE_RST			0x1
+#define RTL837X_ACL_PORT_EN			0x4818
+#define RTL837X_ACL_PORT_UNMATCH_PERMIT		0x481c
+#define RTL837X_ACL_TEMPLATE_CTRL(index)	(0x4820 + ((index) << 3))
+#define RTL837X_ACL_ACT_CTRL(index)		(0x4848 + ((index) << 2))
+#define ACL_ACT_CTRL_FWD				0x20
+#define ACL_ACT_CTRL_NOT				0x100
+#define RTL837X_ACLRULETBADDR(type, rule)	(((type) << 7) | (rule))
+#define ACL_RULE_TEMPLATE_IDX_OFFSET		0
+#define ACL_RULE_ACTIVE_PMSK_OFFSET		11
+#define ACL_RULE_VALIDBIT_OFFSET		21
+#define RTL837X_ACLRULENO			96
+#define ACL_TEMPLATENO				5
+#define ACL_RULEFIELDNO				8
+#define ACL_RULE_ENTRY_LEN			5
+#define ACL_ACT_ENTRY_LEN			3
+#define RTL837X_ITA_WRITE_DATA0(index)		(0x5cb8 + ((index) << 2))
+#define RTL837X_ITA_READ_DATA0(index)		(0x5ccc + ((index) << 2))
+#define RTL837X_ITA_L2_CTRL			0x5cb0
+#define ITA_L2_CTRL_READ_MTHD_MASK		0xf0000
+#define TBL_LUTREAD_NEXT_L2MC_BITS		(4 << 14)
+#define RTL837X_IGMP_TBL_USAGE(index)		(0x52d4 + (((index) >> 5) << 2))
+#define TB_OP_READ				0
+#define TB_OP_WRITE				1
+#define TB_EXECUTE				1
+#define TB_TARGET_ACLRULE			1
+#define TB_TARGET_ACLACT			2
+#define TB_TARGET_CVLAN				3
+#define TB_TARGET_L2				4
+#define TB_TARGET_IGMP_GROUP			5
